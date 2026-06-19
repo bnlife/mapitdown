@@ -1,0 +1,25 @@
+# Rust / Cargo
+src-tauri/target/
+
+# Node
+node_modules/
+
+# Tauri generated
+src-tauri/gen/
+
+# Cache
+cache/
+
+# Build
+dist/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
