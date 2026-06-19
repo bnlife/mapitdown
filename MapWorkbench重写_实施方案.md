@@ -185,8 +185,7 @@ MapitDown/                       ← 项目根
 ├── cache/                       ← 运行时缓存（gitignore）
 │   ├── tiles/                   ← 瓦片缓存
 │   └── sources/                 ← 数据源缓存（NE Shapefile 等）
-└── docs/                        ← 若需要时用户决定是否建
-    └── planning/
+└── docs/                        ← 文档目录，一级平铺，按日期前缀放文件
 ```
 
 ## 红线规则
