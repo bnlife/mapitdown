@@ -16,6 +16,9 @@ dist/
 # Logs
 *.log
 
+# Binary test artifacts
+*.bin
+
 # OS
 .DS_Store
 Thumbs.db
