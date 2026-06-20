@@ -59,7 +59,7 @@
 | `geom` | geom.rs：坐标换算、几何翻译、时期过滤、NE 精度、日期线 |
 | `model` | models.rs：数据结构（Geometry/Feature/Bbox/ExportConfig 等） |
 | `tile` | tile.rs：瓦片拉取、缓存、图源 |
-| `export` | export.rs：PNG/SVG/GeoJSON 渲染输出（阶段6） |
+| `export` | export.rs：PNG/SVG/GeoJSON 渲染输出（阶段7） |
 | `style` | style.rs：样式仓库与合并（阶段7） |
 | `test` | 测试缺口（非特定模块，或跨模块的测试覆盖问题） |
 | `infra` | 构建、工具链、配置、目录结构等非代码模块问题 |
@@ -77,13 +77,13 @@
 
 | TD | 类别 | 简要说明 | 状态 | 详情文件 | 预计阶段 |
 |----|------|----------|------|----------|----------|
-| TD-1 | geom | Web 墨卡托半径 6371000 应为 6378137（拆常量） | 未处理 | geom-web墨卡托半径-20260620.MD | 阶段6 |
+| TD-1 | geom | Web 墨卡托半径 6371000 应为 6378137（拆常量） | 未处理 | geom-web墨卡托半径-20260620.MD | 阶段7 |
 | TD-2 | geom | Feature.id/bbox 往返丢失（按需扩展模型） | 未处理 | geom-featureid往返丢失-20260620.MD | 阶段4 |
-| TD-3 | geom | bbox 跨日界线时 lng_span 返回负值 | 未处理 | geom-bbox跨日界线-20260620.MD | 阶段6 |
+| TD-3 | geom | bbox 跨日界线时 lng_span 返回负值 | 未处理 | geom-bbox跨日界线-20260620.MD | 阶段7 |
 | TD-4 | test | 低优测试缺口（经度±180°/极大z/日期线多段） | 未处理 | test-低优测试缺口-20260620.MD | 阶段性回归 |
 | TD-5 | style | 图层默认样式暂全黑色（线型随便），待参考原项目精修 | 未处理 | style-默认样式暂全黑-20260620.MD | 阶段7 |
-| TD-6 | geom | 大数据图层无空间过滤，勾选时返回全球全部要素内存爆 | 已处理 @阶段6第一步 | geom-大数据图层无空间过滤-20260620.MD | 阶段6 |
-| TD-7 | style | 画布多边形不渲染填充（fill-opacity:0），导出SVG才恢复 | 未处理 | style-画布不渲染填充-20260621.MD | 阶段6 |
+| TD-6 | geom | 大数据图层无空间过滤，勾选时返回全球全部要素内存爆 | 已处理 @阶段7第一步 | geom-大数据图层无空间过滤-20260620.MD | 阶段7 |
+| TD-7 | style | 画布多边形不渲染填充（fill-opacity:0），导出SVG才恢复 | 未处理 | style-画布不渲染填充-20260621.MD | 阶段7 |
 | TD-8 | tile | 网络层三问题：无超时+旧缓存兜底未实现+失败类型不透明 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-8 | 发布前 |
 | TD-9 | infra | data_dir依赖编译时CARGO_MANIFEST_DIR路径 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-9 | 发布前 |
 | TD-10 | geom | 边界与测试批次：大文件全量解析+haversine对跖点NaN+大z溢出+空几何退化bbox+跨日界线/经度反序混淆+测试名不副实 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-10 | 相关功能阶段 |
@@ -91,7 +91,7 @@
 | TD-12 | geom | 任意多边形面积函数缺失（球面面积） | 已处理 @阶段5.5 | infra-体检批次B档C档-20260621.MD §TD-12 | 阶段8 |
 | TD-13 | model | 文本标注支持缺失：FeatureKind无文本类型+user_source未接入Tauri命令 | 未处理（前端标注功能已实现，但走annotations.geojson单文件+Marker，未接入FeatureKind/user_source模型） | infra-体检批次B档C档-20260621.MD §TD-13 | 阶段8 |
 | TD-14 | sources | AI识别架构扩展性：DataSource同步trait+不支持GeometryCollection+硬编码source映射 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-14 | 远期AI功能 |
-| TD-15 | geom | GeoJSON往返与导出参数：时期过滤两套+_feature_kind往返丢失+非Object properties+ExportConfig字段不足 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-15 | 阶段6+重构 |
+| TD-15 | geom | GeoJSON往返与导出参数：时期过滤两套+_feature_kind往返丢失+非Object properties+ExportConfig字段不足 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-15 | 阶段7+重构 |
 | TD-16 | frontend | 地图style无glyphs字体源，symbol layer文字不渲染（测距/测面积已改用DOM标签绕过，未来若需symbol layer显示文字需补glyphs） | 未处理 | — | 阶段8 |
 
 ---
