@@ -444,7 +444,7 @@ MapitDown/                       ← 项目根
 | 1.5 Skia 冒烟 | 已验收 | 2026-06-20 | 预编译命中，3分钟编译，技术风险降至最低 |
 | 2 缓存+切换 | 已验收 | 2026-06-20 | 方案B（MapLibre addProtocol + Tauri invoke）落地。M1 缓存四步全通：首次拉源站落盘、断网命中缓存、未缓存区域断网空白、图源切换菜单可用——四场景用户肉眼验收通过。已知小瑕疵：cache 文件扩展名写死 `.jpg`（ArcGIS 实际返回字节由 MapLibre 按内容识别，不影响功能），后续统一清理 |
 | 3 纯逻辑层 | 已验收 | 2026-06-20 | models.rs（Geometry/Feature/FeatureKind/Layer/Bbox/ExportConfig）+ geom.rs（墨卡托/瓦片/Haversine/NE精度自适应/时期容差/GeoJSON双向翻译/日期线探测）落地。21 单元测试全绿。过程中自查修正2个真bug：①瓦片公式 atanh(sin) 误写应为 atan(sinh)（查OSM官方公式确认）；②时期容差改为单边语义（避免双重放宽）。极值防御已做（纬度越界报错、日期线探测） |
-| 4 数据源 | 未开始 | — | 分 5 个子步，逐步验收 |
+| 4 数据源 | 进行中 | — | 数据搬运完成（2026-06-20）：NE 156M/CHGIS 90M/AWMC 21M/DARMC 2.4M 已从旧项目搬入 cache/sources/，零遗漏；PLE 不搬。用户样本结构已摸清（8个Point图层+1个Polygon势力范围）。交接文档 docs/2026-06-20_阶段4_数据源交接文档.md 已写。代码待写（建 sources/+6.rs，下一个接手AI实现） |
 | 5 预览叠加+文件树+时期 | 未开始 | — | |
 | 6 完整导出 | 未开始 | — | |
 | 7 样式系统 | 未开始 | — | |
@@ -454,11 +454,11 @@ MapitDown/                       ← 项目根
 
 | 子步 | 源 | 状态 | 备注 |
 |---|---|---|---|
-| 4a | user_source | 未开始 | 最易 |
-| 4b | natural_earth（在线下载） | 未开始 | |
-| 4c | darmc | 未开始 | |
-| 4d | awmc（16层） | 未开始 | |
-| 4e | chgis（GBK） | 未开始 | 最难 |
+| 4a | user_source | 未开始 | 数据已搬（无预置数据，运行时读用户文件）。样本结构已摸清：8个Point+1个Polygon势力范围，properties有name/name_en/category/polity_type/period。详见交接文档第二节 |
+| 4b | natural_earth（在线/缓存） | 未开始 | 数据已搬（cache/sources/ne/，14个数据集，10m+50m共156M）。110m未搬，运行时按需从naciscdn.org下载。GBK不涉及 |
+| 4c | darmc | 未开始 | 数据已搬（cache/sources/mediterranean/darmc/，6个geojson共2.4M）。纯GeoJSON，无Shapefile，最简单 |
+| 4d | awmc（16层） | 未开始 | 数据已搬（cache/sources/mediterranean/awmc/，16个geojson共21M）。注意：MultiLineString不要拍平（旧项目拍平了，新项目保留原类型） |
+| 4e | chgis（GBK） | 未开始 | 数据已搬（cache/sources/chgis/，8个子目录共90M）。最大坑：dbf属性表GBK编码需encoding_rs解码，中文不乱码是验收硬指标 |
 
 ---
 
