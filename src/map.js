@@ -68,6 +68,53 @@ let bboxDragging = false; // 正在右键画框
 let bboxMoving = false;   // 正在左键移动框
 let bboxStartPx = null;   // 画框起点（像素坐标，相对 map 容器）
 let bboxMoveStart = null; // 移动起点快照
+var loadingCount = 0;      // 当前正在加载的图层数
+
+// ===== 状态机 =====
+const BboxState = {
+  IDLE: 'IDLE',
+  DRAWING: 'DRAWING',
+  SETTLED: 'SETTLED',
+  MOVING: 'MOVING',
+  LOADING: 'LOADING',
+};
+let bboxState = BboxState.IDLE;
+
+/** 合法性校验：当前状态能否转移到目标状态 */
+function isTransitionAllowed(cur, next) {
+  var rules = {
+    'IDLE->DRAWING': true,
+    'DRAWING->SETTLED': true,
+    'DRAWING->IDLE': true,
+    'SETTLED->MOVING': true,
+    'SETTLED->DRAWING': true,
+    'SETTLED->IDLE': true,
+    'SETTLED->LOADING': true,
+    'SETTLED->SETTLED': true,
+    'MOVING->SETTLED': true,
+    'MOVING->IDLE': true,
+    'LOADING->SETTLED': true,
+  };
+  return !!rules[cur + '->' + next];
+}
+
+/**
+ * 状态机转移函数。校验合法性，合法则转移并执行副作用。
+ * @param {string} newState - 目标状态
+ * @param {object} ctx - 上下文，包含 onEnter 回调
+ * @returns {boolean} 是否转移成功
+ */
+function transition(newState, ctx) {
+  var cur = bboxState;
+  if (!isTransitionAllowed(cur, newState)) {
+    console.warn('[state] 非法转移:', cur, '->', newState, '（拒绝）');
+    return false;
+  }
+  console.log('[state] 转移:', cur, '->', newState);
+  bboxState = newState;
+  if (ctx && ctx.onEnter) ctx.onEnter();
+  return true;
+}
 
 // ============================================
 // tile:// 协议拦截（阶段2，不变）
@@ -170,6 +217,12 @@ function initMap() {
       showStatus('地图加载完成');
       setTimeout(hideOverlay, 1000);
       initBboxInteraction();
+
+      mapInstance.on('moveend', function() {
+        if (currentBbox !== null) {
+          recalcBboxFromOverlay();
+        }
+      });
     });
 
     mapInstance.on('error', function(e) {
@@ -311,6 +364,11 @@ async function toggleLayer(layer, isChecked) {
       syncCheckboxUI(layerId, false);
       return;
     }
+    if (bboxState === BboxState.LOADING) {
+      console.warn('[state] LOADING中，拒绝勾选:', layerId);
+      syncCheckboxUI(layerId, false);
+      return;
+    }
 
     const lookup = findLayerInfo(layer.source, layer.id);
     const period = (lookup && layer.filtered) ? getPeriod(lookup.board) : null;
@@ -338,6 +396,34 @@ function syncCheckboxUI(layerId, checked) {
   if (cb) cb.checked = checked;
 }
 
+/** 显示框选区加载提示 */
+function showBboxLoading() {
+  loadingCount++;
+  if (loadingCount === 1) {
+    transition(BboxState.LOADING);
+    if (bboxOverlay && bboxOverlay.style.display !== 'none') {
+      var hint = document.getElementById('bbox-loading-hint');
+      if (!hint) {
+        hint = document.createElement('div');
+        hint.id = 'bbox-loading-hint';
+        bboxOverlay.appendChild(hint);
+      }
+      hint.textContent = '加载中...';
+      hint.style.display = 'block';
+    }
+  }
+}
+
+/** 隐藏框选区加载提示 */
+function hideBboxLoading() {
+  if (loadingCount > 0) loadingCount--;
+  if (loadingCount === 0) {
+    var hint = document.getElementById('bbox-loading-hint');
+    if (hint) hint.style.display = 'none';
+    transition(BboxState.SETTLED);
+  }
+}
+
 /**
  * 向地图添加图层
  * 1. invoke get_layer_features → GeoJSON 字符串
@@ -346,33 +432,39 @@ function syncCheckboxUI(layerId, checked) {
  */
 async function addMapLayer(layerId, source, category, period, bbox) {
   console.log('[map] 正在加载图层数据:', layerId, 'period:', period, 'bbox:', bbox);
-
-  const geojsonStr = await invoke('get_layer_features', {
-    source: source,
-    category: category,
-    period: period,
-    bbox: bbox,
-  });
-
-  let geojson;
+  showBboxLoading();
   try {
-    geojson = JSON.parse(geojsonStr);
+    const geojsonStr = await invoke('get_layer_features', {
+      source: source,
+      category: category,
+      period: period,
+      bbox: bbox,
+    });
+
+    let geojson;
+    try {
+      geojson = JSON.parse(geojsonStr);
+    } catch (e) {
+      throw new Error('GeoJSON 解析失败: ' + (e.message || e));
+    }
+
+    const layerType = LAYER_TYPE_MAP[category];
+    if (!layerType) {
+      throw new Error('未知的图层类型: ' + category);
+    }
+
+    mapInstance.addSource(layerId, { type: 'geojson', data: geojson });
+    mapInstance.addLayer({
+      id: layerId,
+      type: layerType,
+      source: layerId,
+      paint: PAINT_DEFAULTS[layerType],
+    });
   } catch (e) {
-    throw new Error('GeoJSON 解析失败: ' + (e.message || e));
+    throw e;
+  } finally {
+    hideBboxLoading();
   }
-
-  const layerType = LAYER_TYPE_MAP[category];
-  if (!layerType) {
-    throw new Error('未知的图层类型: ' + category);
-  }
-
-  mapInstance.addSource(layerId, { type: 'geojson', data: geojson });
-  mapInstance.addLayer({
-    id: layerId,
-    type: layerType,
-    source: layerId,
-    paint: PAINT_DEFAULTS[layerType],
-  });
 }
 
 /** 从地图移除图层（安全操作，不存在则跳过） */
@@ -517,11 +609,13 @@ function initBboxInteraction() {
 
   // 鼠标按下（capture phase，拦截 MapLibre）
   mapContainer.addEventListener('mousedown', function(e) {
+    if (bboxState === BboxState.LOADING) return;
+
     if (e.button === 2) {
       // 右键：开始画框
       e.preventDefault();
       e.stopPropagation();
-      bboxDragging = true;
+      if (!transition(BboxState.DRAWING, {onEnter: function(){ bboxDragging = true; clearAllCheckedLayers(); }})) return;
       var rect = mapContainer.getBoundingClientRect();
       bboxStartPx = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       bboxOverlay.style.left = bboxStartPx.x + 'px';
@@ -544,13 +638,15 @@ function initBboxInteraction() {
           py >= boxTop && py <= boxTop + h) {
         e.preventDefault();
         e.stopPropagation();
-        bboxMoving = true;
-        bboxMoveStart = {
-          mouseX: e.clientX,
-          mouseY: e.clientY,
-          boxLeft: boxLeft,
-          boxTop: boxTop
-        };
+        if (!transition(BboxState.MOVING, {onEnter: function(){
+          bboxMoving = true;
+          bboxMoveStart = {
+            mouseX: e.clientX,
+            mouseY: e.clientY,
+            boxLeft: boxLeft,
+            boxTop: boxTop
+          };
+        }})) return;
       }
     }
   }, true);
@@ -579,20 +675,44 @@ function initBboxInteraction() {
       bboxDragging = false;
       finalizeBbox(mapContainer);
     } else if (bboxMoving && e.button === 0) {
-      bboxMoving = false;
-      bboxMoveStart = null;
-      finalizeBbox(mapContainer);
+      transition(BboxState.SETTLED, {onEnter: function(){
+        bboxMoving = false;
+        bboxMoveStart = null;
+        finalizeBbox(mapContainer);
+      }});
     }
   });
 
   // ESC 清除框选
   document.addEventListener('keydown', function(e) {
+    if (bboxState === BboxState.LOADING) return;
     if (e.key === 'Escape' && currentBbox !== null) {
-      clearBboxSelection();
+      transition(BboxState.IDLE, {onEnter: clearBboxSelection});
     }
   });
 
   console.log('[map] 框选交互已初始化');
+}
+
+/** 根据框选区div当前像素位置，重新计算其覆盖的地理bbox */
+function recalcBboxFromOverlay() {
+  if (!bboxOverlay || bboxOverlay.style.display === 'none') return;
+  var left = parseFloat(bboxOverlay.style.left);
+  var top = parseFloat(bboxOverlay.style.top);
+  var width = parseFloat(bboxOverlay.style.width);
+  var height = parseFloat(bboxOverlay.style.height);
+  if (isNaN(left) || isNaN(top) || isNaN(width) || isNaN(height)) return;
+  if (width < 3 || height < 3) return;
+
+  var topLeft = mapInstance.unproject([left, top]);
+  var bottomRight = mapInstance.unproject([left + width, top + height]);
+  currentBbox = [
+    Math.min(topLeft.lng, bottomRight.lng),
+    Math.min(topLeft.lat, bottomRight.lat),
+    Math.max(topLeft.lng, bottomRight.lng),
+    Math.max(topLeft.lat, bottomRight.lat)
+  ];
+  console.log('[map] 画布移动后重算bbox:', currentBbox);
 }
 
 function finalizeBbox(mapContainer) {
@@ -602,7 +722,7 @@ function finalizeBbox(mapContainer) {
   var height = parseFloat(bboxOverlay.style.height);
 
   if (width < 3 && height < 3) {
-    clearBboxSelection();
+    transition(BboxState.IDLE, {onEnter: clearBboxSelection});
     return;
   }
 
@@ -617,19 +737,19 @@ function finalizeBbox(mapContainer) {
   ];
 
   console.log('[map] 框选确定 bbox:', currentBbox);
-  applyBboxCheckboxState();
-  refreshVisibleFilteredLayers();
+  transition(BboxState.SETTLED, {onEnter: function(){ applyBboxCheckboxState(); }});
+  refreshVisibleCheckedLayers();
 }
 
-/** 框选变化后刷新所有已勾选的 filtered 图层 */
-function refreshVisibleFilteredLayers() {
+/** 框选变化后刷新所有已勾选的图层（NE/世界/中国，不论 filtered） */
+function refreshVisibleCheckedLayers() {
   var toRefresh = [];
   for (var layerId of layerState.checked) {
     var parts = layerId.split(':');
     var source = parts[0];
     var category = parts[1];
     var lookup = findLayerInfo(source, category);
-    if (lookup && lookup.info.filtered) {
+    if (lookup) {
       toRefresh.push({ layerId: layerId, source: source, category: category, board: lookup.board });
     }
   }
@@ -653,31 +773,20 @@ function clearBboxSelection() {
     bboxOverlay.style.display = 'none';
   }
   currentBbox = null;
+  loadingCount = 0;
   applyBboxCheckboxState();
-  removeFilteredLayersOnClear();
+  clearAllCheckedLayers();
   console.log('[map] 框选已清除');
 }
 
-/** 清除框选时卸载世界/中国板块已勾选的 filtered 图层 */
-function removeFilteredLayersOnClear() {
-  var toRemove = [];
+/** 清空所有已勾选图层：卸载地图图层 + 清空checked集合 + 取消复选框UI */
+function clearAllCheckedLayers() {
   for (var layerId of layerState.checked) {
-    var parts = layerId.split(':');
-    var source = parts[0];
-    var category = parts[1];
-    var lookup = findLayerInfo(source, category);
-    if (lookup && (lookup.board === 'ne' || ((lookup.board === 'world' || lookup.board === 'china') && lookup.info.filtered))) {
-      toRemove.push(layerId);
-    }
-  }
-
-  for (var i = 0; i < toRemove.length; i++) {
-    var layerId = toRemove[i];
     removeMapLayer(layerId);
-    layerState.checked.delete(layerId);
     syncCheckboxUI(layerId, false);
-    console.log('[map] ESC清除：已卸载filtered图层:', layerId);
+    console.log('[map] 已清空勾选图层:', layerId);
   }
+  layerState.checked.clear();
 }
 
 /** 控制 NE/世界/中国板块复选框的 disabled 状态 */
