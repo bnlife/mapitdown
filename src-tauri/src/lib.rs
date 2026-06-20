@@ -109,10 +109,14 @@ fn get_layer_features(
     source: String,
     category: String,
     period: Option<i64>,
+    bbox: Vec<f64>,
 ) -> Result<String, String> {
+    if bbox.len() != 4 {
+        return Err(format!("bbox 必须是 4 个元素 [min_lng, min_lat, max_lng, max_lat]，实际: {} 个", bbox.len()));
+    }
     let dir_name = source_to_dir_name(&source)?;
     let data_path = data_dir(dir_name);
-    let bbox = models::Bbox::new(-180.0, -90.0, 180.0, 90.0);
+    let bbox = models::Bbox::new(bbox[0], bbox[1], bbox[2], bbox[3]);
 
     let features: Vec<models::Feature> = match source.as_str() {
         "chgis" => sources::chgis::ChgisSource::new(&data_path)
@@ -263,6 +267,7 @@ mod tests {
             "ne".to_string(),
             "coastline".to_string(),
             None,
+            vec![-180.0, -90.0, 180.0, 90.0],
         );
         let json = result.expect("ne coastline 应成功返回（数据文件存在，M110回退M50）");
         assert!(json.contains("FeatureCollection"), "返回的字符串应包含 FeatureCollection");
@@ -278,6 +283,7 @@ mod tests {
             "unknown_source".to_string(),
             "anything".to_string(),
             None,
+            vec![-180.0, -90.0, 180.0, 90.0],
         );
         assert!(result.is_err(), "未知数据源应返回 Err");
         assert!(
@@ -292,6 +298,7 @@ mod tests {
             "mediterranean".to_string(),
             "roads".to_string(),
             None,
+            vec![-180.0, -90.0, 180.0, 90.0],
         );
         let json = result.expect("mediterranean roads 应成功返回（数据文件存在）");
         assert!(json.contains("FeatureCollection"), "返回的字符串应包含 FeatureCollection");

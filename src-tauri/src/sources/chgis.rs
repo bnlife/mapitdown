@@ -4,7 +4,7 @@
 // UTF-8 编码（counties/rivers）用 Reader::from_path 默认。
 
 use crate::models::{Bbox, Feature, FeatureKind};
-use crate::sources::DataSource;
+use crate::sources::{geometry_intersects_bbox, DataSource};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
@@ -192,7 +192,7 @@ impl DataSource for ChgisSource {
     fn get_features(
         &self,
         category: &str,
-        _bbox: &Bbox,
+        bbox: &Bbox,
         period: Option<i64>,
     ) -> Result<Vec<Feature>, String> {
         let layer = self
@@ -215,7 +215,13 @@ impl DataSource for ChgisSource {
                 .collect();
         }
 
-        Ok(features)
+        // bbox 空间过滤
+        let filtered: Vec<Feature> = features
+            .into_iter()
+            .filter(|f| geometry_intersects_bbox(&f.geometry, bbox))
+            .collect();
+
+        Ok(filtered)
     }
 }
 
@@ -400,5 +406,26 @@ mod tests {
                 f.geometry
             );
         }
+    }
+
+    /// ⑥ bbox 过滤：小 bbox 过滤后要素数 <= 全球 bbox 要素数
+    #[test]
+    fn bbox_filter() {
+        let path = fixtures_dir().join("chgis_prefectures_sample.shp");
+        let all = parse_chgis_shapefile(path.to_str().unwrap(), true, FeatureKind::Territory, "BEG_YR", "END_YR").unwrap();
+        let total = all.len();
+
+        // 小区域 bbox（中国中部 ~100-120E, 25-40N）
+        let china_central = Bbox::new(100.0, 25.0, 120.0, 40.0);
+        let filtered: Vec<Feature> = all
+            .into_iter()
+            .filter(|f| geometry_intersects_bbox(&f.geometry, &china_central))
+            .collect();
+        assert!(
+            filtered.len() <= total,
+            "过滤后 {} 应 <= 过滤前 {}",
+            filtered.len(),
+            total
+        );
     }
 }

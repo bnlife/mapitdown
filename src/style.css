@@ -179,6 +179,16 @@ html, body {
     min-height: 0;
 }
 
+/* 框选覆盖层 */
+#bbox-selection {
+    position: absolute;
+    display: none;
+    pointer-events: none;
+    background: rgba(0, 100, 255, 0.15);
+    border: 2px solid #0064ff;
+    z-index: 10;
+}
+
 /* ---- 状态覆盖层 ---- */
 
 #status-overlay {

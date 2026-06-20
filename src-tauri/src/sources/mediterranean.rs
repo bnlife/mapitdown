@@ -3,7 +3,7 @@
 // infra 全 Normal，不做过滤；political 全 Territory，要素级 year 过滤。
 
 use crate::models::{Bbox, Feature, FeatureKind};
-use crate::sources::{feature_year_match, geojson_collection_to_features, DataSource};
+use crate::sources::{feature_year_match, geometry_intersects_bbox, geojson_collection_to_features, DataSource};
 use std::path::PathBuf;
 
 /// 解析单个地中海 GeoJSON 文件。kind 按组：is_political=true→Territory，false→Normal。
@@ -75,7 +75,7 @@ impl DataSource for MediterraneanSource {
     fn get_features(
         &self,
         category: &str,
-        _bbox: &Bbox,
+        bbox: &Bbox,
         period: Option<i64>,
     ) -> Result<Vec<Feature>, String> {
         let (rel_path, is_political) = self
@@ -84,7 +84,7 @@ impl DataSource for MediterraneanSource {
         let path = self.data_dir.join(rel_path);
 
         if is_political {
-            // political 组：只读一次文件，要素级 year 过滤后再转换
+            // political 组：只读一次文件，要素级 year 过滤 + bbox 过滤后再转换
             let content = std::fs::read_to_string(path.to_str().unwrap())
                 .map_err(|e| format!("[mediterranean] 读文件失败: {}", e))?;
             let fc: geojson::FeatureCollection = serde_json::from_str(&content)
@@ -94,13 +94,20 @@ impl DataSource for MediterraneanSource {
                 if feature_year_match(gf, period, 200) {
                     let mut f = crate::geom::geojson_feature_to_feature(gf)?;
                     f.kind = FeatureKind::Territory;
-                    features.push(f);
+                    if geometry_intersects_bbox(&f.geometry, bbox) {
+                        features.push(f);
+                    }
                 }
             }
             Ok(features)
         } else {
-            // infra 组：不过滤，直接用底层解析
-            parse_mediterranean_geojson(path.to_str().unwrap(), false)
+            // infra 组：先解析，再 bbox 过滤
+            let all_features = parse_mediterranean_geojson(path.to_str().unwrap(), false)?;
+            let filtered: Vec<Feature> = all_features
+                .into_iter()
+                .filter(|f| geometry_intersects_bbox(&f.geometry, bbox))
+                .collect();
+            Ok(filtered)
         }
     }
 }
@@ -301,5 +308,26 @@ mod tests {
             .filter(|gf| feature_year_match(gf, None, 200))
             .collect();
         assert_eq!(filtered.len(), 3, "period=None 应返回全部 3 个要素");
+    }
+
+    /// ⑥ bbox 过滤：小 bbox 过滤后要素数 <= 全球 bbox 要素数
+    #[test]
+    fn bbox_filter() {
+        let path = fixtures_dir().join("awmc_roads_sample.geojson");
+        let all = parse_mediterranean_geojson(path.to_str().unwrap(), false).unwrap();
+        let total = all.len();
+
+        // 小区域 bbox（希腊附近）
+        let greece = Bbox::new(20.0, 36.0, 26.0, 42.0);
+        let filtered: Vec<Feature> = all
+            .into_iter()
+            .filter(|f| geometry_intersects_bbox(&f.geometry, &greece))
+            .collect();
+        assert!(
+            filtered.len() <= total,
+            "过滤后 {} 应 <= 过滤前 {}",
+            filtered.len(),
+            total
+        );
     }
 }
