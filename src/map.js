@@ -1,4 +1,4 @@
-// 地图工作台前端逻辑
+// 地图工作台前端逻辑 — 核心 + 共享状态
 // 阶段2：瓦片走 tile:// 协议 → invoke Rust → M1 缓存
 // 阶段5：左侧面板图层管理 → 时期选择 → MapLibre 叠加
 //
@@ -7,78 +7,73 @@
 //
 // 调试：所有日志带 [map] 前缀，devtools console 可见。
 
+import { initBboxInteraction, recalcBboxFromOverlay } from './map-bbox.js';
+import { initInfoOverlay, updateBboxInfo } from './map-info.js';
+import { initToolbar, initAnnotateInteraction, initMeasureDistInteraction, initMeasureAreaInteraction, loadAnnotationsOnStart } from './map-toolbar.js';
+import { loadLayerCategories, bindPeriodSelectors, bindSectionToggles, layerState } from './map-layers.js';
+
 const { invoke } = window.__TAURI__.core;
 
 // ============================================
-// 常量：图层类型映射 & 默认样式（阶段5全黑色，TD-5技术债）
+// 共享状态
 // ============================================
 
-// 几何类型映射：category → MapLibre layer type
-const LAYER_TYPE_MAP = {
-  // 点 → circle
-  counties: 'circle',
-  capitals_all: 'circle',
-  capitals_cnty: 'circle',
-  rivers: 'circle',             // chgis 的河流是点
-  populated_places: 'circle',
-  ports: 'circle',
-  // 线 → line
-  roads: 'line',
-  aqueducts: 'line',
-  canals: 'line',
-  walls: 'line',
-  regional_names: 'line',
-  coastline: 'line',
-  rivers_lake_centerlines: 'line',
-  // 面 → fill
-  prefectures: 'fill',
-  political_background: 'fill',
-  provinces: 'fill',
-  urban_areas: 'fill',          // awmc 和 ne 都是面
-  lakes: 'fill',
-  admin_0_countries: 'fill',
-  admin_1_states_provinces: 'fill',
+export const state = {
+  mapInstance: null,
+  currentBbox: null,
+  bboxOverlay: null,
+  bboxDragging: false,
+  bboxMoving: false,
+  bboxStartPx: null,
+  bboxMoveStart: null,
+  loadingCount: 0,
+  currentTool: 'browse',
+  bboxState: 'IDLE',
+  annotations: [],
+  annotateMouseDownPos: null,
+  measureDistPoints: [],
+  measureDistMouseDownPos: null,
+  measureAreaPoints: [],
+  measureAreaMouseDownPos: null,
+  infoCoordsEl: null,
+  infoBboxEl: null,
+  infoAreaEl: null,
 };
 
-// 各类型的默认 paint（全黑色）
-const PAINT_DEFAULTS = {
-  circle: { 'circle-color': '#000', 'circle-radius': 4 },
-  line:  { 'line-color': '#000', 'line-width': 1.5 },
-  fill:  { 'fill-color': '#000', 'fill-opacity': 0, 'fill-outline-color': '#000' },
-};
-
-// ============================================
-// 状态
-// ============================================
-
-const layerState = {
-  categories: { ne: [], world: [], china: [], user: [] },
-  checked: new Set(),      // Set of "source:category" 字符串
-  chinaYear: 750,
-  worldYear: 117,
-  mapReady: false,
-};
-
-let mapInstance = null;
-
-// 框选状态（阶段6）
-let currentBbox = null;   // null 或 [min_lng, min_lat, max_lng, max_lat]
-let bboxOverlay = null;   // 框选覆盖层 div
-let bboxDragging = false; // 正在右键画框
-let bboxMoving = false;   // 正在左键移动框
-let bboxStartPx = null;   // 画框起点（像素坐标，相对 map 容器）
-let bboxMoveStart = null; // 移动起点快照
-var loadingCount = 0;      // 当前正在加载的图层数
-
-// ===== 状态机 =====
-const BboxState = {
+// ===== 状态机枚举 =====
+export const BboxState = {
   IDLE: 'IDLE',
   DRAWING: 'DRAWING',
   SETTLED: 'SETTLED',
   MOVING: 'MOVING',
   LOADING: 'LOADING',
 };
-let bboxState = BboxState.IDLE;
+
+// ============================================
+// 工具函数（共用，避免循环依赖）
+// ============================================
+
+/** 格式化面积：<1km² → "xxx m²"，≥1km² → "x.xx km²" */
+export function formatArea(sqm) {
+  if (sqm < 1000000) {
+    return sqm.toFixed(1) + ' m²';
+  } else {
+    return (sqm / 1000000).toFixed(2) + ' km²';
+  }
+}
+
+/** 格式化距离：<1000m → "xxx m"，≥1000m → "x.xx km" */
+export function formatDistance(meters) {
+  if (meters < 1000) {
+    return meters.toFixed(0) + ' m';
+  } else {
+    return (meters / 1000).toFixed(2) + ' km';
+  }
+}
+
+// ============================================
+// 状态机转移
+// ============================================
 
 /** 合法性校验：当前状态能否转移到目标状态 */
 function isTransitionAllowed(cur, next) {
@@ -104,14 +99,14 @@ function isTransitionAllowed(cur, next) {
  * @param {object} ctx - 上下文，包含 onEnter 回调
  * @returns {boolean} 是否转移成功
  */
-function transition(newState, ctx) {
-  var cur = bboxState;
+export function transition(newState, ctx) {
+  var cur = state.bboxState;
   if (!isTransitionAllowed(cur, newState)) {
     console.warn('[state] 非法转移:', cur, '->', newState, '（拒绝）');
     return false;
   }
   console.log('[state] 转移:', cur, '->', newState);
-  bboxState = newState;
+  state.bboxState = newState;
   if (ctx && ctx.onEnter) ctx.onEnter();
   return true;
 }
@@ -152,7 +147,7 @@ maplibregl.addProtocol('tile', async (params, abortController) => {
 // 状态/错误提示
 // ============================================
 
-function showStatus(msg) {
+export function showStatus(msg) {
   var box = document.getElementById('status-box');
   if (box) {
     box.className = 'status-info';
@@ -161,7 +156,7 @@ function showStatus(msg) {
   console.log('[map]', msg);
 }
 
-function showError(err) {
+export function showError(err) {
   var box = document.getElementById('status-box');
   if (box) {
     box.className = 'status-error';
@@ -205,27 +200,34 @@ function buildMapStyle() {
 function initMap() {
   showStatus('正在初始化地图...');
   try {
-    mapInstance = new maplibregl.Map({
+    state.mapInstance = new maplibregl.Map({
       container: 'map',
       style: buildMapStyle(),
       center: [0, 20],
       zoom: 2
     });
 
-    mapInstance.on('load', function() {
+    state.mapInstance.on('load', function() {
       layerState.mapReady = true;
       showStatus('地图加载完成');
       setTimeout(hideOverlay, 1000);
       initBboxInteraction();
+      initInfoOverlay();
+      initToolbar();
+      initAnnotateInteraction();
+      initMeasureDistInteraction();
+      initMeasureAreaInteraction();
+      loadAnnotationsOnStart();
 
-      mapInstance.on('moveend', function() {
-        if (currentBbox !== null) {
+      state.mapInstance.on('moveend', function() {
+        if (state.currentBbox !== null) {
           recalcBboxFromOverlay();
+          updateBboxInfo();
         }
       });
     });
 
-    mapInstance.on('error', function(e) {
+    state.mapInstance.on('error', function(e) {
       var msg = e.error ? e.error.message : JSON.stringify(e);
       showError('地图错误: ' + msg);
     });
@@ -257,567 +259,13 @@ async function switchSource() {
   try {
     await invoke('set_tile_source', { url: input.trim() });
     showStatus('图源已切换，重载地图...');
-    if (mapInstance) {
-      mapInstance.remove();
+    if (state.mapInstance) {
+      state.mapInstance.remove();
     }
     initMap();
   } catch (e) {
     showError('切换图源失败: ' + e);
   }
-}
-
-// ============================================
-// 阶段5：图层管理
-// ============================================
-
-/**
- * 加载图层分类清单
- * invoke('get_layer_categories') → { china: [...], world: [...], user: [] }
- */
-async function loadLayerCategories() {
-  try {
-    console.log('[map] 正在加载图层分类...');
-    const result = await invoke('get_layer_categories');
-    layerState.categories = result;
-    console.log('[map] 图层分类加载完成:', result);
-    renderLayerPanel();
-  } catch (e) {
-    console.error('[map] 加载图层分类失败:', e);
-    showError('加载图层列表失败: ' + (e.message || e));
-  }
-}
-
-/** 渲染板块的图层复选框 */
-function renderLayerPanel() {
-  renderLayers('ne-layers', layerState.categories.ne);
-  renderLayers('world-layers', layerState.categories.world);
-  renderLayers('china-layers', layerState.categories.china);
-  applyBboxCheckboxState();
-}
-
-/** 渲染单个板块的图层列表（两列复选框） */
-function renderLayers(containerId, layers) {
-  const container = document.getElementById(containerId);
-  if (!container) return;
-  container.innerHTML = '';
-
-  if (!layers || layers.length === 0) return;
-
-  layers.forEach(function(layer) {
-    const layerId = layer.source + ':' + layer.id;
-    const div = document.createElement('div');
-    div.className = 'layer-item';
-
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.id = 'chk-' + layerId;
-    checkbox.checked = layerState.checked.has(layerId);
-    checkbox.addEventListener('change', function() {
-      toggleLayer(layer, checkbox.checked);
-    });
-
-    const label = document.createElement('label');
-    label.htmlFor = 'chk-' + layerId;
-    label.textContent = layer.label;
-    label.title = layer.label;
-
-    div.appendChild(checkbox);
-    div.appendChild(label);
-    container.appendChild(div);
-  });
-}
-
-/**
- * 查找图层归属的板块
- * @returns {{ info: object, board: string } | null}
- */
-function findLayerInfo(source, category) {
-  for (const board of ['ne', 'world', 'china', 'user']) {
-    const layers = layerState.categories[board];
-    const found = layers.find(function(l) {
-      return l.source === source && l.id === category;
-    });
-    if (found) return { info: found, board: board };
-  }
-  return null;
-}
-
-/** 获取板块对应的年份 */
-function getPeriod(board) {
-  if (board === 'china') return layerState.chinaYear;
-  if (board === 'world') return layerState.worldYear;
-  return null;
-}
-
-/**
- * 勾选/取消勾选图层
- * 勾选 → invoke('get_layer_features') → map.addSource + addLayer
- * 取消 → map.removeLayer + removeSource
- */
-async function toggleLayer(layer, isChecked) {
-  const layerId = layer.source + ':' + layer.id;
-
-  if (isChecked) {
-    // 勾选：加载并叠加到地图
-    if (!layerState.mapReady) {
-      showError('地图尚未加载完成，请稍后再试');
-      syncCheckboxUI(layerId, false);
-      return;
-    }
-    if (bboxState === BboxState.LOADING) {
-      console.warn('[state] LOADING中，拒绝勾选:', layerId);
-      syncCheckboxUI(layerId, false);
-      return;
-    }
-
-    const lookup = findLayerInfo(layer.source, layer.id);
-    const period = (lookup && layer.filtered) ? getPeriod(lookup.board) : null;
-    const effectiveBbox = currentBbox || [-180, -90, 180, 90];
-
-    try {
-      await addMapLayer(layerId, layer.source, layer.id, period, effectiveBbox);
-      layerState.checked.add(layerId);
-      console.log('[map] 图层已添加:', layerId, 'period:', period);
-    } catch (e) {
-      console.error('[map] 添加图层失败:', layerId, e);
-      syncCheckboxUI(layerId, false);
-    }
-  } else {
-    // 取消勾选：从地图移除
-    removeMapLayer(layerId);
-    layerState.checked.delete(layerId);
-    console.log('[map] 图层已移除:', layerId);
-  }
-}
-
-/** 同步复选框 UI（失败时回退状态） */
-function syncCheckboxUI(layerId, checked) {
-  const cb = document.getElementById('chk-' + layerId);
-  if (cb) cb.checked = checked;
-}
-
-/** 显示框选区加载提示 */
-function showBboxLoading() {
-  loadingCount++;
-  if (loadingCount === 1) {
-    transition(BboxState.LOADING);
-    if (bboxOverlay && bboxOverlay.style.display !== 'none') {
-      var hint = document.getElementById('bbox-loading-hint');
-      if (!hint) {
-        hint = document.createElement('div');
-        hint.id = 'bbox-loading-hint';
-        bboxOverlay.appendChild(hint);
-      }
-      hint.textContent = '加载中...';
-      hint.style.display = 'block';
-    }
-  }
-}
-
-/** 隐藏框选区加载提示 */
-function hideBboxLoading() {
-  if (loadingCount > 0) loadingCount--;
-  if (loadingCount === 0) {
-    var hint = document.getElementById('bbox-loading-hint');
-    if (hint) hint.style.display = 'none';
-    transition(BboxState.SETTLED);
-  }
-}
-
-/**
- * 向地图添加图层
- * 1. invoke get_layer_features → GeoJSON 字符串
- * 2. JSON.parse → FeatureCollection
- * 3. map.addSource + addLayer
- */
-async function addMapLayer(layerId, source, category, period, bbox) {
-  console.log('[map] 正在加载图层数据:', layerId, 'period:', period, 'bbox:', bbox);
-  showBboxLoading();
-  try {
-    const geojsonStr = await invoke('get_layer_features', {
-      source: source,
-      category: category,
-      period: period,
-      bbox: bbox,
-    });
-
-    let geojson;
-    try {
-      geojson = JSON.parse(geojsonStr);
-    } catch (e) {
-      throw new Error('GeoJSON 解析失败: ' + (e.message || e));
-    }
-
-    const layerType = LAYER_TYPE_MAP[category];
-    if (!layerType) {
-      throw new Error('未知的图层类型: ' + category);
-    }
-
-    mapInstance.addSource(layerId, { type: 'geojson', data: geojson });
-    mapInstance.addLayer({
-      id: layerId,
-      type: layerType,
-      source: layerId,
-      paint: PAINT_DEFAULTS[layerType],
-    });
-    // fill-opacity=0 时整个 fill 图层不渲染，额外加 line 图层描边以显示多边形边界
-    if (layerType === 'fill') {
-      mapInstance.addLayer({
-        id: layerId + ':outline',
-        type: 'line',
-        source: layerId,
-        paint: PAINT_DEFAULTS.line,
-      });
-    }
-  } catch (e) {
-    throw e;
-  } finally {
-    hideBboxLoading();
-  }
-}
-
-/** 从地图移除图层（安全操作，不存在则跳过） */
-function removeMapLayer(layerId) {
-  try {
-    if (mapInstance.getLayer(layerId + ':outline')) {
-      mapInstance.removeLayer(layerId + ':outline');
-    }
-    if (mapInstance.getLayer(layerId)) {
-      mapInstance.removeLayer(layerId);
-    }
-    if (mapInstance.getSource(layerId)) {
-      mapInstance.removeSource(layerId);
-    }
-  } catch (e) {
-    console.error('[map] 移除图层异常:', layerId, e);
-  }
-}
-
-/**
- * 刷新某板块所有已勾选的 filtered 图层
- * 用户改年份时触发：先 remove 再 add（新 period）
- */
-async function refreshFilteredLayers(board) {
-  const year = getPeriod(board);
-  const effectiveBbox = currentBbox || [-180, -90, 180, 90];
-  console.log('[map] 刷新板块', board, '年份:', year, 'bbox:', effectiveBbox);
-
-  // 收集需要刷新的图层（不能边迭代边修改 Set）
-  const toRefresh = [];
-  for (const layerId of layerState.checked) {
-    const parts = layerId.split(':');
-    const source = parts[0];
-    const category = parts[1];
-    const lookup = findLayerInfo(source, category);
-    if (lookup && lookup.board === board && lookup.info.filtered) {
-      toRefresh.push(layerId);
-    }
-  }
-
-  for (const layerId of toRefresh) {
-    const parts = layerId.split(':');
-    const source = parts[0];
-    const category = parts[1];
-    removeMapLayer(layerId);
-    try {
-      await addMapLayer(layerId, source, category, year, effectiveBbox);
-      console.log('[map] 图层已刷新:', layerId);
-    } catch (e) {
-      console.error('[map] 刷新图层失败:', layerId, e);
-    }
-  }
-}
-
-// ============================================
-// 时期选择器交互
-// ============================================
-
-function bindPeriodSelectors() {
-  const chinaYearInput = document.getElementById('china-year');
-  const chinaDynastySelect = document.getElementById('china-dynasty');
-  const worldYearInput = document.getElementById('world-year');
-  const worldEraSelect = document.getElementById('world-era');
-
-  // 中国：选朝代 → 自动填代表年份
-  chinaDynastySelect.addEventListener('change', function() {
-    const val = this.value;
-    if (val !== '') {
-      chinaYearInput.value = val;
-      layerState.chinaYear = parseInt(val, 10);
-      console.log('[map] 中国朝代切换:', this.options[this.selectedIndex].text, '年份:', layerState.chinaYear);
-      refreshFilteredLayers('china');
-    }
-  });
-
-  // 中国：手动改年份 → 清空朝代下拉（回到占位项）
-  chinaYearInput.addEventListener('input', function() {
-    layerState.chinaYear = parseInt(this.value, 10) || 0;
-    chinaDynastySelect.value = '';
-    console.log('[map] 中国年份手动修改:', layerState.chinaYear);
-    refreshFilteredLayers('china');
-  });
-
-  // 世界：选时期 → 自动填代表年份
-  worldEraSelect.addEventListener('change', function() {
-    const val = this.value;
-    if (val !== '') {
-      worldYearInput.value = val;
-      layerState.worldYear = parseInt(val, 10);
-      console.log('[map] 世界时期切换:', this.options[this.selectedIndex].text, '年份:', layerState.worldYear);
-      refreshFilteredLayers('world');
-    }
-  });
-
-  // 世界：手动改年份 → 清空时期下拉（回到占位项）
-  worldYearInput.addEventListener('input', function() {
-    layerState.worldYear = parseInt(this.value, 10) || 0;
-    worldEraSelect.value = '';
-    console.log('[map] 世界年份手动修改:', layerState.worldYear);
-    refreshFilteredLayers('world');
-  });
-}
-
-// ============================================
-// 折叠面板交互
-// ============================================
-
-function bindSectionToggles() {
-  const headers = document.querySelectorAll('.section-header');
-  headers.forEach(function(header) {
-    header.addEventListener('click', function() {
-      const section = this.closest('.panel-section');
-      const body = section.querySelector('.section-body');
-      const icon = this.querySelector('.section-icon');
-      const isExpanded = body.style.display !== 'none';
-
-      if (isExpanded) {
-        body.style.display = 'none';
-        icon.textContent = '▶';
-      } else {
-        body.style.display = '';
-        icon.textContent = '▼';
-      }
-    });
-  });
-}
-
-// ============================================
-// 框选交互（阶段6）
-// ============================================
-
-function initBboxInteraction() {
-  var mapContainer = document.getElementById('map');
-
-  // 创建框选覆盖层 div
-  bboxOverlay = document.createElement('div');
-  bboxOverlay.id = 'bbox-selection';
-  mapContainer.style.position = 'relative';
-  mapContainer.appendChild(bboxOverlay);
-
-  // 禁用右键菜单
-  mapContainer.addEventListener('contextmenu', function(e) {
-    e.preventDefault();
-  });
-
-  // 鼠标按下（capture phase，拦截 MapLibre）
-  mapContainer.addEventListener('mousedown', function(e) {
-    if (bboxState === BboxState.LOADING) return;
-
-    if (e.button === 2) {
-      // 右键：开始画框
-      e.preventDefault();
-      e.stopPropagation();
-      if (!transition(BboxState.DRAWING, {onEnter: function(){ bboxDragging = true; clearAllCheckedLayers(); }})) return;
-      var rect = mapContainer.getBoundingClientRect();
-      bboxStartPx = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-      bboxOverlay.style.left = bboxStartPx.x + 'px';
-      bboxOverlay.style.top = bboxStartPx.y + 'px';
-      bboxOverlay.style.width = '0';
-      bboxOverlay.style.height = '0';
-      bboxOverlay.style.display = 'block';
-    } else if (e.button === 0 && currentBbox) {
-      // 左键：检查是否在框内（移动框）
-      var rect = mapContainer.getBoundingClientRect();
-      var px = e.clientX - rect.left;
-      var py = e.clientY - rect.top;
-      var boxLeft = parseFloat(bboxOverlay.style.left);
-      var boxTop = parseFloat(bboxOverlay.style.top);
-      var w = parseFloat(bboxOverlay.style.width);
-      var h = parseFloat(bboxOverlay.style.height);
-
-      if (w > 3 && h > 3 &&
-          px >= boxLeft && px <= boxLeft + w &&
-          py >= boxTop && py <= boxTop + h) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!transition(BboxState.MOVING, {onEnter: function(){
-          bboxMoving = true;
-          bboxMoveStart = {
-            mouseX: e.clientX,
-            mouseY: e.clientY,
-            boxLeft: boxLeft,
-            boxTop: boxTop
-          };
-        }})) return;
-      }
-    }
-  }, true);
-
-  // 鼠标移动
-  document.addEventListener('mousemove', function(e) {
-    if (bboxDragging && bboxStartPx) {
-      var rect = mapContainer.getBoundingClientRect();
-      var curX = e.clientX - rect.left;
-      var curY = e.clientY - rect.top;
-      bboxOverlay.style.left = Math.min(bboxStartPx.x, curX) + 'px';
-      bboxOverlay.style.top = Math.min(bboxStartPx.y, curY) + 'px';
-      bboxOverlay.style.width = Math.abs(curX - bboxStartPx.x) + 'px';
-      bboxOverlay.style.height = Math.abs(curY - bboxStartPx.y) + 'px';
-    } else if (bboxMoving && bboxMoveStart) {
-      var dx = e.clientX - bboxMoveStart.mouseX;
-      var dy = e.clientY - bboxMoveStart.mouseY;
-      bboxOverlay.style.left = (bboxMoveStart.boxLeft + dx) + 'px';
-      bboxOverlay.style.top = (bboxMoveStart.boxTop + dy) + 'px';
-    }
-  });
-
-  // 鼠标释放
-  document.addEventListener('mouseup', function(e) {
-    if (bboxDragging && e.button === 2) {
-      bboxDragging = false;
-      finalizeBbox(mapContainer);
-    } else if (bboxMoving && e.button === 0) {
-      transition(BboxState.SETTLED, {onEnter: function(){
-        bboxMoving = false;
-        bboxMoveStart = null;
-        finalizeBbox(mapContainer);
-      }});
-    }
-  });
-
-  // ESC 清除框选
-  document.addEventListener('keydown', function(e) {
-    if (bboxState === BboxState.LOADING) return;
-    if (e.key === 'Escape' && currentBbox !== null) {
-      transition(BboxState.IDLE, {onEnter: clearBboxSelection});
-    }
-  });
-
-  console.log('[map] 框选交互已初始化');
-}
-
-/** 根据框选区div当前像素位置，重新计算其覆盖的地理bbox */
-function recalcBboxFromOverlay() {
-  if (!bboxOverlay || bboxOverlay.style.display === 'none') return;
-  var left = parseFloat(bboxOverlay.style.left);
-  var top = parseFloat(bboxOverlay.style.top);
-  var width = parseFloat(bboxOverlay.style.width);
-  var height = parseFloat(bboxOverlay.style.height);
-  if (isNaN(left) || isNaN(top) || isNaN(width) || isNaN(height)) return;
-  if (width < 3 || height < 3) return;
-
-  var topLeft = mapInstance.unproject([left, top]);
-  var bottomRight = mapInstance.unproject([left + width, top + height]);
-  currentBbox = [
-    Math.min(topLeft.lng, bottomRight.lng),
-    Math.min(topLeft.lat, bottomRight.lat),
-    Math.max(topLeft.lng, bottomRight.lng),
-    Math.max(topLeft.lat, bottomRight.lat)
-  ];
-  console.log('[map] 画布移动后重算bbox:', currentBbox);
-}
-
-function finalizeBbox(mapContainer) {
-  var left = parseFloat(bboxOverlay.style.left);
-  var top = parseFloat(bboxOverlay.style.top);
-  var width = parseFloat(bboxOverlay.style.width);
-  var height = parseFloat(bboxOverlay.style.height);
-
-  if (width < 3 && height < 3) {
-    transition(BboxState.IDLE, {onEnter: clearBboxSelection});
-    return;
-  }
-
-  var topLeft = mapInstance.unproject([left, top]);
-  var bottomRight = mapInstance.unproject([left + width, top + height]);
-
-  currentBbox = [
-    Math.min(topLeft.lng, bottomRight.lng),
-    Math.min(topLeft.lat, bottomRight.lat),
-    Math.max(topLeft.lng, bottomRight.lng),
-    Math.max(topLeft.lat, bottomRight.lat)
-  ];
-
-  console.log('[map] 框选确定 bbox:', currentBbox);
-  transition(BboxState.SETTLED, {onEnter: function(){ applyBboxCheckboxState(); }});
-  refreshVisibleCheckedLayers();
-}
-
-/** 框选变化后刷新所有已勾选的图层（NE/世界/中国，不论 filtered） */
-function refreshVisibleCheckedLayers() {
-  var toRefresh = [];
-  for (var layerId of layerState.checked) {
-    var parts = layerId.split(':');
-    var source = parts[0];
-    var category = parts[1];
-    var lookup = findLayerInfo(source, category);
-    if (lookup) {
-      toRefresh.push({ layerId: layerId, source: source, category: category, board: lookup.board });
-    }
-  }
-
-  var effectiveBbox = currentBbox || [-180, -90, 180, 90];
-
-  for (var i = 0; i < toRefresh.length; i++) {
-    var item = toRefresh[i];
-    var year = getPeriod(item.board);
-    removeMapLayer(item.layerId);
-    addMapLayer(item.layerId, item.source, item.category, year, effectiveBbox)
-      .catch(function(e) {
-        console.error('[map] 框选后刷新图层失败:', e);
-      });
-  }
-}
-
-/** ESC 清除框选 */
-function clearBboxSelection() {
-  if (bboxOverlay) {
-    bboxOverlay.style.display = 'none';
-  }
-  currentBbox = null;
-  loadingCount = 0;
-  applyBboxCheckboxState();
-  clearAllCheckedLayers();
-  console.log('[map] 框选已清除');
-}
-
-/** 清空所有已勾选图层：卸载地图图层 + 清空checked集合 + 取消复选框UI */
-function clearAllCheckedLayers() {
-  for (var layerId of layerState.checked) {
-    removeMapLayer(layerId);
-    syncCheckboxUI(layerId, false);
-    console.log('[map] 已清空勾选图层:', layerId);
-  }
-  layerState.checked.clear();
-}
-
-/** 控制 NE/世界/中国板块复选框的 disabled 状态 */
-function applyBboxCheckboxState() {
-  var disabled = currentBbox === null;
-  var title = disabled ? '请先框选' : '';
-  ['ne-layers', 'world-layers', 'china-layers'].forEach(function(containerId) {
-    var container = document.getElementById(containerId);
-    if (!container) return;
-    var checkboxes = container.querySelectorAll('input[type="checkbox"]');
-    for (var i = 0; i < checkboxes.length; i++) {
-      checkboxes[i].disabled = disabled;
-      if (title) {
-        checkboxes[i].title = title;
-      } else {
-        checkboxes[i].removeAttribute('title');
-      }
-    }
-  });
 }
 
 // ============================================

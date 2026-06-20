@@ -88,10 +88,11 @@
 | TD-9 | infra | data_dir依赖编译时CARGO_MANIFEST_DIR路径 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-9 | 发布前 |
 | TD-10 | geom | 边界与测试批次：大文件全量解析+haversine对跖点NaN+大z溢出+空几何退化bbox+跨日界线/经度反序混淆+测试名不副实 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-10 | 相关功能阶段 |
 | TD-11 | 多类别 | 代码重复与错误处理：record_to_properties重复+config静默吞错误+path unwrap panic+UTF-8编码+缓存扩展名硬编码 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-11 | 重构阶段 |
-| TD-12 | geom | 任意多边形面积函数缺失（球面面积） | 未处理 | infra-体检批次B档C档-20260621.MD §TD-12 | 阶段8 |
-| TD-13 | model | 文本标注支持缺失：FeatureKind无文本类型+user_source未接入Tauri命令 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-13 | 阶段8 |
+| TD-12 | geom | 任意多边形面积函数缺失（球面面积） | 已处理 @阶段5.5 | infra-体检批次B档C档-20260621.MD §TD-12 | 阶段8 |
+| TD-13 | model | 文本标注支持缺失：FeatureKind无文本类型+user_source未接入Tauri命令 | 未处理（前端标注功能已实现，但走annotations.geojson单文件+Marker，未接入FeatureKind/user_source模型） | infra-体检批次B档C档-20260621.MD §TD-13 | 阶段8 |
 | TD-14 | sources | AI识别架构扩展性：DataSource同步trait+不支持GeometryCollection+硬编码source映射 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-14 | 远期AI功能 |
 | TD-15 | geom | GeoJSON往返与导出参数：时期过滤两套+_feature_kind往返丢失+非Object properties+ExportConfig字段不足 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-15 | 阶段6+重构 |
+| TD-16 | frontend | 地图style无glyphs字体源，symbol layer文字不渲染（测距/测面积已改用DOM标签绕过，未来若需symbol layer显示文字需补glyphs） | 未处理 | — | 阶段8 |
 
 ---
 
@@ -101,3 +102,4 @@
 
 - **2026-06-20**：建立本看板。规程与类别体系定稿。从原合并文档 `2026-06-20_geom.rs体检与技术债.md` 拆出 TD-1~TD-4 四条详情，原文档删除。
 - **2026-06-21**：阶段6前4顾问体检批次登记 TD-8~TD-15 共8条（B档阶段6前不修+C档远期扩展性），详情汇总在 `infra-体检批次B档C档-20260621.MD`。来源：`docs/项目体检/2026-06-21_阶段6前/主控结论.md`。
+- **2026-06-21**：阶段5.5近期功能（画布信息层+工具栏）完成。TD-12标记已处理（polygon_area_spherical已实现）；TD-13更新说明（前端标注功能已实现但未接入FeatureKind模型）；新增TD-16（地图style无glyphs字体源，symbol layer文字不渲染）。

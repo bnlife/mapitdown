@@ -121,6 +121,95 @@ pub fn bbox_width_meters(bbox: &crate::models::Bbox) -> f64 {
     circumference * (bbox.lng_span() / 360.0).abs()
 }
 
+/// 三维笛卡尔坐标辅助类型（球面上的单位向量）。
+type Vec3 = [f64; 3];
+
+/// 将经纬度坐标转换为单位球面上的三维笛卡尔坐标。
+fn to_3d(coord: Coord) -> Vec3 {
+    let lng = coord[0].to_radians();
+    let lat = coord[1].to_radians();
+    [
+        lat.cos() * lng.cos(),
+        lat.cos() * lng.sin(),
+        lat.sin(),
+    ]
+}
+
+fn cross3(a: Vec3, b: Vec3) -> Vec3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn dot3(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// 球面多边形面积（平方米）。
+///
+/// 算法：球面 excess 公式。对简单多边形的每个顶点计算内角，
+/// 面积 = R² × (Σ 内角 − (n−2)π)。
+///
+/// 输入：顶点坐标数组（按顺序，首尾不必重复）。
+/// 要求至少 3 个点，不足返回 0.0。
+/// 假设地球为半径 6371km 的正球体。
+/// 适用简单多边形（无自交）。
+pub fn polygon_area_spherical(ring: &[Coord]) -> f64 {
+    let n = ring.len();
+    if n < 3 {
+        return 0.0;
+    }
+
+    let vertices: Vec<Vec3> = ring.iter().map(|c| to_3d(*c)).collect();
+    let pi = std::f64::consts::PI;
+    let mut angle_sum = 0.0;
+
+    for i in 0..n {
+        let prev = vertices[(i + n - 1) % n];
+        let curr = vertices[i];
+        let next = vertices[(i + 1) % n];
+
+        // 法向量：大圆平面的法线
+        let n1 = cross3(prev, curr); // 过 prev–curr 的大圆平面法线
+        let n2 = cross3(curr, next); // 过 curr–next 的大圆平面法线
+
+        let len1 = dot3(n1, n1).sqrt(); // = sin(angle between prev and curr)
+        let len2 = dot3(n2, n2).sqrt(); // = sin(angle between curr and next)
+
+        if len1 < 1e-15 || len2 < 1e-15 {
+            // 退化情况（相邻点重合或对跖点），跳过该角
+            continue;
+        }
+
+        let cos_angle = dot3(n1, n2) / (len1 * len2);
+        // 钳制到 [-1, 1] 防止 acos 的域外误差
+        let cos_angle = cos_angle.clamp(-1.0, 1.0);
+        let sin_angle = dot3(cross3(n1, n2), curr) / (len1 * len2);
+        let sin_angle = sin_angle.clamp(-1.0, 1.0);
+
+        angle_sum += sin_angle.atan2(cos_angle);
+    }
+
+    let excess = angle_sum - (n as f64 - 2.0) * pi;
+    EARTH_RADIUS_M * EARTH_RADIUS_M * excess.abs()
+}
+
+/// bbox 球面面积（平方米）。
+///
+/// 东西宽度用 `bbox_width_meters`（中纬度圈上的弧长），
+/// 南北高度用 Haversine 计算 bbox 左上到左下的距离。
+/// 返回两者之积。
+/// 支持跨日界线 bbox（min_lng > max_lng）。
+pub fn bbox_area_spherical(bbox: &crate::models::Bbox) -> f64 {
+    let width = bbox_width_meters(bbox);
+    // 高度：沿同一条经度线，从 max_lat 到 min_lat 的距离
+    let left_lng = bbox.min_lng;
+    let height = haversine([left_lng, bbox.max_lat], [left_lng, bbox.min_lat]);
+    width * height
+}
+
 // ============================================================================
 // §3 NE 精度自适应（D3）
 // ============================================================================
@@ -495,6 +584,90 @@ mod tests {
         let b = Bbox::new(0.0, 40.0, 10.0, 50.0);
         let km = bbox_width_meters(&b) / 1000.0;
         assert!(km > 750.0 && km < 820.0, "10°@45°N 宽度应≈787km，实际 {}km", km);
+    }
+
+    // ---- §2 球面多边形面积 ----
+
+    #[test]
+    fn polygon_area_spherical_octant() {
+        // 球面八分体三角形：(0°,0°), (90°,0°), (0°,90°)
+        // 理论面积 = (1/8) × 4πR² = πR²/2 ≈ 6.346×10¹³ m²
+        let ring: Vec<Coord> = vec![[0.0, 0.0], [90.0, 0.0], [0.0, 90.0]];
+        let area = polygon_area_spherical(&ring);
+        let expected = std::f64::consts::PI * EARTH_RADIUS_M * EARTH_RADIUS_M / 2.0;
+        let rel_err = ((area - expected) / expected).abs();
+        assert!(
+            rel_err < 0.01,
+            "八分体三角形面积应≈πR²/2（相对误差<1%），实际相对误差 {}",
+            rel_err
+        );
+    }
+
+    #[test]
+    fn polygon_area_spherical_hemisphere() {
+        // 半球（赤道上的三个点 + 一个北极点构成四边形）
+        // (0°,0°), (120°,0°), (-120°,0°), (0°,90°) → 面积 = 2πR²
+        // 简化：用赤道上三个等距点构成的三角形，面积 = 2πR²（球面三角形占半球）
+        // (0°,0°), (120°,0°), (240°,0°) 在赤道上退化为线
+        // 改用 (0°,0°), (180°,0°), (0°,90°) → 半球的一半 = πR²
+        let ring: Vec<Coord> = vec![[0.0, 0.0], [180.0, 0.0], [0.0, 90.0]];
+        let area = polygon_area_spherical(&ring);
+        let expected = std::f64::consts::PI * EARTH_RADIUS_M * EARTH_RADIUS_M;
+        let rel_err = ((area - expected) / expected).abs();
+        assert!(
+            rel_err < 0.02,
+            "半球三角形面积应≈πR²（相对误差<2%），实际相对误差 {}",
+            rel_err
+        );
+    }
+
+    #[test]
+    fn polygon_area_spherical_small_polygon() {
+        // 1°×1° 正方形（赤道附近），面积 ≈ (111km)² ≈ 1.23×10¹⁰ m²
+        let ring: Vec<Coord> = vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        let area = polygon_area_spherical(&ring);
+        let km2 = area / 1e6;
+        assert!(
+            km2 > 12200.0 && km2 < 12500.0,
+            "1°×1° 面积应≈12300km²，实际 {}km²",
+            km2
+        );
+    }
+
+    #[test]
+    fn polygon_area_spherical_degenerate() {
+        // 不足 3 点应返回 0
+        assert_eq!(polygon_area_spherical(&[]), 0.0);
+        assert_eq!(polygon_area_spherical(&[[0.0, 0.0]]), 0.0);
+        assert_eq!(polygon_area_spherical(&[[0.0, 0.0], [1.0, 1.0]]), 0.0);
+    }
+
+    // ---- §2 bbox 球面面积 ----
+
+    #[test]
+    fn bbox_area_spherical_normal() {
+        // 10°×10° bbox 在赤道附近，面积 ≈ (111km)² × cos(5°) ≈ 1.22×10¹¹ m²
+        let b = Bbox::new(0.0, 0.0, 10.0, 10.0);
+        let area = bbox_area_spherical(&b);
+        let km2 = area / 1e6;
+        assert!(
+            km2 > 1210000.0 && km2 < 1260000.0,
+            "10°×10°@赤道 面积应≈123万km²，实际 {}km²",
+            km2
+        );
+    }
+
+    #[test]
+    fn bbox_area_spherical_high_lat() {
+        // 同样的 10°×10° 在高纬度，面积应更小（cos(75°) << cos(5°)）
+        let equator = Bbox::new(0.0, 0.0, 10.0, 10.0);
+        let high_lat = Bbox::new(0.0, 70.0, 10.0, 80.0);
+        let area_eq = bbox_area_spherical(&equator);
+        let area_hi = bbox_area_spherical(&high_lat);
+        assert!(
+            area_hi < area_eq * 0.5,
+            "高纬度 bbox 面积应明显小于赤道 bbox"
+        );
     }
 
     // ---- §3 NE 精度自适应 ----

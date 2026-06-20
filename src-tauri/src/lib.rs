@@ -174,6 +174,80 @@ fn set_tile_source(url: String, state: State<'_, AppState>) -> Result<(), String
     config::save(&data_dir, &cfg_snapshot).map_err(|e| format!("保存失败: {}", e))?;
     Ok(())
 }
+
+// ============================================================================
+// 计算工具命令
+// ============================================================================
+
+/// 两点间球面距离（米），Haversine 公式。
+/// a/b 格式：[lng, lat]。
+#[tauri::command]
+fn haversine_distance(a: Vec<f64>, b: Vec<f64>) -> Result<f64, String> {
+    if a.len() != 2 {
+        return Err(format!("a 必须是 [lng, lat]（2 个元素），实际: {} 个", a.len()));
+    }
+    if b.len() != 2 {
+        return Err(format!("b 必须是 [lng, lat]（2 个元素），实际: {} 个", b.len()));
+    }
+    Ok(geom::haversine([a[0], a[1]], [b[0], b[1]]))
+}
+
+/// 球面多边形面积（平方米）。
+/// coords 格式：[[lng, lat], [lng, lat], ...]，至少 3 个点。
+#[tauri::command]
+fn polygon_area(coords: Vec<Vec<f64>>) -> Result<f64, String> {
+    if coords.len() < 3 {
+        return Err(format!("多边形至少需要 3 个顶点，实际: {} 个", coords.len()));
+    }
+    let ring: Vec<models::Coord> = coords
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            if c.len() != 2 {
+                Err(format!("第 {} 个顶点必须是 [lng, lat]（2 个元素），实际: {} 个", i, c.len()))
+            } else {
+                Ok([c[0], c[1]])
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(geom::polygon_area_spherical(&ring))
+}
+
+/// bbox 球面面积（平方米）。
+/// bbox 格式：[min_lng, min_lat, max_lng, max_lat]。
+#[tauri::command]
+fn bbox_area(bbox: Vec<f64>) -> Result<f64, String> {
+    if bbox.len() != 4 {
+        return Err(format!("bbox 必须是 4 个元素 [min_lng, min_lat, max_lng, max_lat]，实际: {} 个", bbox.len()));
+    }
+    let b = models::Bbox::new(bbox[0], bbox[1], bbox[2], bbox[3]);
+    Ok(geom::bbox_area_spherical(&b))
+}
+
+// ============================================================================
+// 文本标注读写
+// ============================================================================
+
+/// 加载标注文件（annotations.geojson），不存在则返回空 FeatureCollection。
+#[tauri::command]
+fn load_annotations(state: State<'_, AppState>) -> Result<String, String> {
+    let path = state.data_dir.join("annotations.geojson");
+    match std::fs::read_to_string(&path) {
+        Ok(content) => Ok(content),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Ok(r#"{"type":"FeatureCollection","features":[]}"#.to_string())
+        }
+        Err(e) => Err(format!("读取标注文件失败: {}", e)),
+    }
+}
+
+/// 保存标注文件（annotations.geojson），覆盖写入。
+#[tauri::command]
+fn save_annotations(content: String, state: State<'_, AppState>) -> Result<(), String> {
+    let path = state.data_dir.join("annotations.geojson");
+    std::fs::write(&path, &content)
+        .map_err(|e| format!("写入标注文件失败: {}", e))
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -205,7 +279,12 @@ pub fn run() {
             get_tile_source,
             set_tile_source,
             get_layer_categories,
-            get_layer_features
+            get_layer_features,
+            haversine_distance,
+            polygon_area,
+            bbox_area,
+            load_annotations,
+            save_annotations
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
