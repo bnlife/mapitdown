@@ -30,3 +30,6 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 tokio = { version = "1", features = ["full"] }
 # 阶段3新增：GeoJSON 序列化/反序列化（数据源统一翻译成 Feature 的基础库）
 geojson = "0.24"
+# 阶段4b新增：Natural Earth Shapefile 解析
+shapefile = { version = "0.8.0", features = ["encoding_rs"] }
+encoding_rs = "0.8.35"

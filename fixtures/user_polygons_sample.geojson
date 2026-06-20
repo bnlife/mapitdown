@@ -1,0 +1,600 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "色雷斯",
+        "name_en": "Thrace",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "希波战争时期，斯特里蒙河（Strymon）以东至黑海海岸的广大地区，包括沿海平原及内陆山地。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[24.5, 40.8], [25.5, 41.0], [26.5, 41.2], [27.5, 41.0], [28.5, 41.8], [28.0, 40.8], [27.0, 40.7], [26.0, 40.6], [25.0, 40.5], [24.5, 40.8]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "马其顿",
+        "name_en": "Macedonia",
+        "category": "疆域",
+        "polity_type": "王国",
+        "period": "希波战争时期",
+        "notes": "希波战争时期，下马其顿（Lower Macedonia）位于奥林匹斯山以北、阿克西奥斯河至斯特里蒙河之间，阿里斯塔哥拉斯一世统治时期的地盘。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[21.5, 40.8], [22.5, 40.9], [23.5, 41.0], [24.0, 40.5], [23.0, 40.3], [22.0, 40.4], [21.5, 40.8]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "色萨利",
+        "name_en": "Thessaly",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "北部的马其顿边界以奥林波斯山脊为界，现代地图上的精确分界线约在北纬39°56'处",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.0, 39.8], [22.8, 39.9], [23.5, 39.7], [23.0, 39.2], [22.2, 39.1], [21.8, 39.3], [21.5, 39.6], [22.0, 39.8]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "伊庇鲁斯",
+        "name_en": "Epirus",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "希腊西北部地区，西临爱奥尼亚海，东以品都斯山脉为界与色萨利和马其顿分开。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[20.0, 40.0], [20.8, 40.1], [21.5, 39.9], [21.0, 39.5], [20.3, 39.4], [19.8, 39.6], [19.7, 39.9], [20.0, 40.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿卡纳尼亚",
+        "name_en": "Acarnania",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "希腊中西部沿海地区，位于阿克卢斯河以西，西临爱奥尼亚海。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[20.5, 38.9], [21.0, 38.8], [21.2, 38.7], [21.0, 38.5], [20.6, 38.5], [20.3, 38.6], [20.4, 38.8], [20.5, 38.9]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃托利亚",
+        "name_en": "Aetolia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "位于阿卡纳尼亚东部，以阿克卢斯河为界。地形崎岖多山。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[21.2, 38.8], [21.6, 38.7], [21.9, 38.5], [21.7, 38.3], [21.3, 38.3], [21.0, 38.5], [21.1, 38.7], [21.2, 38.8]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "多利斯",
+        "name_en": "Doris",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "希腊中部山区，位于伊蒂山和帕纳索斯山之间，是一条狭窄的山谷。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.0, 38.7], [22.4, 38.8], [22.6, 38.7], [22.5, 38.5], [22.2, 38.5], [21.9, 38.6], [22.0, 38.7]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "罗克里斯",
+        "name_en": "Locris",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "分为东部的奥彭蒂亚罗克里斯和西部的奥佐利亚罗克里斯两部分。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.6, 38.7], [23.0, 38.6], [23.2, 38.5], [23.1, 38.3], [22.8, 38.4], [22.5, 38.5], [22.6, 38.7]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "福基斯",
+        "name_en": "Phocis",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "希腊中部地区，以帕纳索斯山为中心，德尔斐圣所位于其南麓。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.2, 38.5], [22.5, 38.6], [22.8, 38.5], [22.9, 38.3], [22.6, 38.2], [22.3, 38.3], [22.1, 38.4], [22.2, 38.5]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "波奥提亚",
+        "name_en": "Boeotia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "阿提卡以北的平原地区，以底比斯为中心，环绕科帕伊斯湖。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.8, 38.5], [23.2, 38.5], [23.5, 38.4], [23.4, 38.2], [23.1, 38.1], [22.7, 38.2], [22.6, 38.4], [22.8, 38.5]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "墨伽里斯",
+        "name_en": "Megaris",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "连接伯罗奔尼撒半岛和阿提卡的狭窄地带。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[23.2, 38.1], [23.4, 38.0], [23.5, 37.9], [23.3, 37.8], [23.1, 38.0], [23.2, 38.1]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿提卡",
+        "name_en": "Attica",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "雅典城邦所在的半岛。西北部以基塞隆山与波奥提亚和墨伽里斯为界。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[23.5, 38.1], [23.8, 38.0], [24.1, 37.9], [24.0, 37.7], [23.7, 37.7], [23.5, 37.9], [23.4, 38.0], [23.5, 38.1]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃维亚岛",
+        "name_en": "Euboea",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "希腊第二大岛，位于阿提卡和波奥提亚以东，与大陆隔着埃维亚海。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[23.6, 38.6], [24.0, 38.7], [24.4, 38.6], [24.5, 38.3], [24.2, 38.1], [23.8, 38.1], [23.5, 38.3], [23.6, 38.6]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "科林西亚",
+        "name_en": "Corinthia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "伯罗奔尼撒半岛东北部，控制着连接半岛与大陆的地峡。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.7, 38.0], [23.0, 38.0], [23.2, 37.9], [23.1, 37.8], [22.9, 37.8], [22.7, 37.9], [22.7, 38.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "西锡安",
+        "name_en": "Sicyonia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "位于科林斯亚西部的一个小区域。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.5, 38.0], [22.7, 38.0], [22.8, 37.9], [22.6, 37.9], [22.5, 37.9], [22.5, 38.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "亚该亚",
+        "name_en": "Achaea",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "伯罗奔尼撒半岛北部沿海的狭长地带。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[21.5, 38.2], [22.0, 38.2], [22.3, 38.1], [22.2, 38.0], [21.8, 37.9], [21.5, 38.0], [21.5, 38.2]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿尔戈利斯",
+        "name_en": "Argolis",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "伯罗奔尼撒半岛东北部，以阿尔戈斯城为中心，包括埃皮达鲁斯、特罗森等地。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.7, 37.7], [23.0, 37.7], [23.2, 37.6], [23.1, 37.4], [22.8, 37.4], [22.6, 37.5], [22.6, 37.6], [22.7, 37.7]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿卡迪亚",
+        "name_en": "Arcadia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "伯罗奔尼撒半岛中部的高原地区，被群山环绕，相对闭塞。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.0, 37.7], [22.5, 37.6], [22.8, 37.5], [22.6, 37.2], [22.2, 37.2], [21.9, 37.3], [21.8, 37.5], [22.0, 37.7]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃利斯",
+        "name_en": "Elis",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "伯罗奔尼撒半岛西北部，奥林匹克运动会举办地。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[21.3, 37.9], [21.7, 37.9], [21.9, 37.7], [21.8, 37.5], [21.4, 37.5], [21.1, 37.6], [21.0, 37.8], [21.3, 37.9]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "拉科尼亚",
+        "name_en": "Laconia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "伯罗奔尼撒半岛东南部，斯巴达城邦所在地。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[22.2, 37.2], [22.7, 37.2], [23.0, 36.9], [22.9, 36.7], [22.5, 36.6], [22.1, 36.8], [21.9, 37.0], [22.2, 37.2]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "美塞尼亚",
+        "name_en": "Messenia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "伯罗奔尼撒半岛西南部，富饶的农业区，多次被斯巴达人征服。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[21.5, 37.2], [21.9, 37.2], [22.0, 37.0], [21.9, 36.8], [21.5, 36.8], [21.2, 36.9], [21.3, 37.2], [21.5, 37.2]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "基克拉泽斯群岛",
+        "name_en": "Cyclades",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "爱琴海南部的群岛，环绕提洛岛呈环形分布。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[24.5, 37.0], [25.5, 37.0], [26.0, 36.8], [25.5, 36.5], [24.5, 36.5], [24.0, 36.8], [24.5, 37.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "萨摩斯岛",
+        "name_en": "Samos",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "位于小亚细亚西海岸附近的爱琴海岛屿，与伊奥尼亚地区的米利都隔海相望。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[26.5, 37.8], [26.9, 37.8], [27.0, 37.7], [26.9, 37.6], [26.6, 37.6], [26.4, 37.7], [26.5, 37.8]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "希俄斯岛",
+        "name_en": "Chios",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "位于爱琴海东部的岛屿，靠近小亚细亚海岸。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[25.9, 38.5], [26.1, 38.5], [26.2, 38.4], [26.1, 38.3], [25.8, 38.3], [25.7, 38.4], [25.9, 38.5]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "莱斯博斯岛",
+        "name_en": "Lesbos",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "位于爱琴海东北部的大岛，与特洛阿德地区隔海相望。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[25.9, 39.3], [26.2, 39.3], [26.4, 39.2], [26.3, 39.1], [26.0, 39.1], [25.7, 39.2], [25.9, 39.3]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "利姆诺斯岛",
+        "name_en": "Lemnos",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "位于爱琴海北部，靠近赫勒斯滂海峡入口。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[25.0, 40.0], [25.3, 40.0], [25.4, 39.9], [25.3, 39.8], [25.0, 39.9], [24.9, 39.9], [25.0, 40.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "克里特岛",
+        "name_en": "Crete",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "爱琴海最大的岛屿，位于爱琴海最南端。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[23.6, 35.5], [24.5, 35.4], [25.5, 35.2], [26.0, 35.1], [25.8, 35.4], [24.8, 35.6], [23.8, 35.7], [23.5, 35.6], [23.6, 35.5]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "密细亚",
+        "name_en": "Mysia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "小亚细亚西北部地区，北临马尔马拉海。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[26.5, 40.0], [27.5, 40.0], [28.5, 39.8], [28.0, 39.5], [27.0, 39.5], [26.3, 39.7], [26.5, 40.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "特洛阿德",
+        "name_en": "Troad",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "小亚细亚西北角，以特洛伊古城闻名，西临爱琴海。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[26.0, 39.8], [26.4, 39.8], [26.6, 39.7], [26.5, 39.5], [26.2, 39.5], [25.9, 39.6], [26.0, 39.8]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "伊奥利亚",
+        "name_en": "Aeolis",
+        "category": "疆域",
+        "polity_type": "文化区域",
+        "period": "希波战争时期",
+        "notes": "小亚细亚西北部沿海地区，位于密细亚以南、伊奥尼亚以北。虚线表示其文化区域范围。",
+        "boundary_type": "虚线（文化区域）",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[26.6, 39.3], [27.0, 39.2], [27.2, 39.1], [27.1, 38.9], [26.7, 38.9], [26.4, 39.0], [26.5, 39.2], [26.6, 39.3]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "吕底亚",
+        "name_en": "Lydia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "小亚细亚西部内陆地区，首都为萨迪斯，以其富庶和强大的国力闻名。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[27.5, 39.0], [28.5, 39.0], [29.0, 38.8], [28.8, 38.5], [28.0, 38.5], [27.3, 38.6], [27.3, 38.8], [27.5, 39.0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "伊奥尼亚",
+        "name_en": "Ionia",
+        "category": "疆域",
+        "polity_type": "文化区域",
+        "period": "希波战争时期",
+        "notes": "小亚细亚中部沿海地区，希腊哲学与科学的发源地，虚线表示其文化区域范围。",
+        "boundary_type": "虚线（文化区域）",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[26.9, 38.3], [27.5, 38.2], [28.0, 38.0], [27.9, 37.8], [27.2, 37.7], [26.8, 37.8], [26.7, 38.0], [26.9, 38.3]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡里亚",
+        "name_en": "Caria",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "小亚细亚西南部沿海地区，以崎岖的地形和早期希腊殖民城邦闻名。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[27.2, 37.4], [27.8, 37.4], [28.2, 37.2], [28.0, 37.0], [27.4, 37.0], [27.0, 37.2], [27.2, 37.4]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "吕基亚",
+        "name_en": "Lycia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "小亚细亚南部沿海地区，位于卡里亚以东，多山。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[28.8, 36.7], [29.5, 36.6], [30.0, 36.5], [29.9, 36.3], [29.3, 36.2], [28.6, 36.3], [28.7, 36.5], [28.8, 36.7]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "奇里乞亚",
+        "name_en": "Cilicia",
+        "category": "疆域",
+        "polity_type": "地区",
+        "period": "希波战争时期",
+        "notes": "小亚细亚东南部沿海地区，以奇里乞亚门隘口连接安纳托利亚与叙利亚。",
+        "boundary_type": "估算",
+        "within": null
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[31.0, 37.0], [31.8, 36.9], [32.5, 36.8], [32.2, 36.5], [31.5, 36.6], [30.8, 36.7], [30.6, 36.9], [31.0, 37.0]]]
+      }
+    }
+  ]
+}

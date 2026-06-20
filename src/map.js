@@ -176,3 +176,4 @@ function bindMenu() {
   bindMenu();
   initMap();
 })();
+

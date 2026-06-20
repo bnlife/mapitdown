@@ -1,0 +1,2623 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿卡奈",
+        "name_en": "Acharnae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.7333,
+          38.0833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃伊纳",
+        "name_en": "Aegina",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.4275,
+          37.7467
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿尔戈斯",
+        "name_en": "Argos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.73,
+          37.63
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "雅典",
+        "name_en": "Athens",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.7333,
+          37.9833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "奥利斯",
+        "name_en": "Aulis",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.58,
+          38.45
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "底比斯",
+        "name_en": "Thebes",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.3189,
+          38.325
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "哈尔基斯",
+        "name_en": "Chalcis",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.5994,
+          38.4636
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "克诺索斯",
+        "name_en": "Knossos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          25.1833,
+          35.3
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "科林斯",
+        "name_en": "Corinth",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.8833,
+          37.9167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃皮达鲁斯",
+        "name_en": "Epidaurus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.15,
+          37.6
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃雷特里亚",
+        "name_en": "Eretria",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.79,
+          38.4
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "赫尔米奥涅",
+        "name_en": "Hermione",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.25,
+          37.38
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "拉里萨",
+        "name_en": "Larissa",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.4203,
+          39.6372
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "莱普雷奥",
+        "name_en": "Lepreum",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          21.7247,
+          37.4401
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "曼蒂尼亚",
+        "name_en": "Mantinea",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.3919,
+          37.6181
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "麦加拉",
+        "name_en": "Megara",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.34,
+          38
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "墨塞涅",
+        "name_en": "Methone",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          21.7,
+          36.8167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "奥考美诺斯",
+        "name_en": "Orchomenus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.3,
+          37.7167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "奥雷",
+        "name_en": "Oreus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.096,
+          38.9513
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "帕罗斯",
+        "name_en": "Paros",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          25.1833,
+          37.0833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "派伦尼",
+        "name_en": "Pellene",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.5485,
+          38.0435
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "费雷斯",
+        "name_en": "Pherae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.7464,
+          39.3836
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "弗利乌斯",
+        "name_en": "Phlius",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.6466,
+          37.8455
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "波利奇涅",
+        "name_en": "Polichne",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          25.343,
+          39.8537
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "西库昂",
+        "name_en": "Sicyon",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.7137,
+          37.9834
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "斯巴达",
+        "name_en": "Sparta",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.4297,
+          37.0733
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "斯提律斯",
+        "name_en": "Stylis",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.6167,
+          38.9167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "特拉齐斯",
+        "name_en": "Trachis",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.5,
+          38.8
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "特罗曾",
+        "name_en": "Troezen",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.3487,
+          37.5032
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃盖",
+        "name_en": "Aegae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.1886,
+          38.8311
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃莱埃",
+        "name_en": "Elaea",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.0442,
+          38.9425
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃律特莱亚",
+        "name_en": "Erythrae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.3167,
+          38.2167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿斯潘多斯",
+        "name_en": "Aspendos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          31.1722,
+          36.9389
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿拉班达",
+        "name_en": "Alabanda",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.9854,
+          37.5918
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿塔纽斯",
+        "name_en": "Atarneus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.9214,
+          39.0914
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "哈利卡纳苏斯",
+        "name_en": "Halicarnassus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.35,
+          37.03
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡利波利斯",
+        "name_en": "Callipolis",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.6808,
+          40.4139
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "克拉佐美纳伊",
+        "name_en": "Clazomenae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.7705,
+          38.3619
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "科洛封",
+        "name_en": "Colophon",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.14,
+          38.11
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "库麦",
+        "name_en": "Cyme",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.9364,
+          38.7592
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "基齐库斯",
+        "name_en": "Cyzicus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.7999,
+          40.3998
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "达斯卡利翁",
+        "name_en": "Daskyleion",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          28.0508,
+          40.1323
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "以弗所",
+        "name_en": "Ephesus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.3167,
+          37.9167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "伊利昂",
+        "name_en": "Ilium",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.23,
+          39.96
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "莱莱比斯",
+        "name_en": "Larisa",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.87,
+          38.63
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "米利都",
+        "name_en": "Miletus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.2783,
+          37.53
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "缪斯",
+        "name_en": "Myus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.4259,
+          37.5987
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "尼奥泰克霍斯",
+        "name_en": "Neon Teichos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.032,
+          38.6544
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "诺提翁",
+        "name_en": "Notion",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.197,
+          37.992
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "佩达索斯",
+        "name_en": "Pedasus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.4,
+          37.4
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "费尔",
+        "name_en": "Pherae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.17,
+          40.8956
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "福西亚",
+        "name_en": "Phocaea",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.7531,
+          38.6701
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "皮塔内",
+        "name_en": "Pitane",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.93,
+          38.85
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "普里埃涅",
+        "name_en": "Priene",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.3,
+          37.65
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "萨摩斯",
+        "name_en": "Samos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.8333,
+          37.75
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "萨迪斯",
+        "name_en": "Sardis",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          28.0403,
+          38.4883
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "士麦那",
+        "name_en": "Smyrna",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.14,
+          38.42
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "特梅诺斯",
+        "name_en": "Temnos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.1772,
+          38.6785
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "忒奥",
+        "name_en": "Teos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.785,
+          38.1772
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "克桑托斯",
+        "name_en": "Xanthus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          29.35,
+          36.37
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "喀尼多斯",
+        "name_en": "Cnidus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.33,
+          36.68
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "科斯",
+        "name_en": "Cos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.28,
+          36.9
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿比多斯",
+        "name_en": "Abydos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.4,
+          40.2
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡迪亚",
+        "name_en": "Cardia",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.57,
+          40.58
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "伊诺斯",
+        "name_en": "Aenus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.2,
+          40.7
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "兰普萨库斯",
+        "name_en": "Lampsacus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.67,
+          40.35
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "赛斯托斯",
+        "name_en": "Sestos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.4,
+          40.37
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "普里阿波",
+        "name_en": "Priapus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.9,
+          40.4
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "帕里昂",
+        "name_en": "Parium",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.33,
+          40.42
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "佩林托斯",
+        "name_en": "Perinthus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.97,
+          40.97
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "拜占庭",
+        "name_en": "Byzantium",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          28.98,
+          41.02
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃吉拉",
+        "name_en": "Aegira",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.36,
+          38.15
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃盖（伯罗奔尼撒）",
+        "name_en": "Aegae (Peloponnese)",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.35,
+          38.15
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "帕特雷",
+        "name_en": "Patrae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          21.73,
+          38.25
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "杜美",
+        "name_en": "Dyme",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          21.55,
+          38.15
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "苏撒",
+        "name_en": "Susa",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          48.252,
+          32.1892
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "爱拉尤斯",
+        "name_en": "Elaeus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.3667,
+          40.0333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "塞斯皮亚",
+        "name_en": "Thespiae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.15,
+          38.3
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "德尔斐",
+        "name_en": "Delphi",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.5011,
+          38.4824
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "爱昂",
+        "name_en": "Eion",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.9167,
+          40.7833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "塔索斯",
+        "name_en": "Thasos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.71,
+          40.78
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿布德拉",
+        "name_en": "Abdera",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.9733,
+          40.9367
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "马隆内亚",
+        "name_en": "Maroneia",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          25.5167,
+          40.9
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "托伦涅",
+        "name_en": "Torone",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.5667,
+          39.9833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "波提底亚",
+        "name_en": "Potidaea",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.3333,
+          40.2
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "奥林苏斯",
+        "name_en": "Olynthus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.35,
+          40.3
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "萨涅",
+        "name_en": "Sane",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.45,
+          40.0833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "斯塔吉鲁斯",
+        "name_en": "Stagirus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.9333,
+          40.7667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿吉鲁斯",
+        "name_en": "Argilus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.8667,
+          40.7833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "培拉",
+        "name_en": "Pella",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.5167,
+          40.75
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "塞尔迈",
+        "name_en": "Therma",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.95,
+          40.5333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "冈努斯",
+        "name_en": "Gonnus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.4667,
+          39.8667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "西顿",
+        "name_en": "Sidon",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          35.4456,
+          33.5603
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "推罗",
+        "name_en": "Tyre",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          35.1914,
+          33.2706
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "凯来奈",
+        "name_en": "Celaenae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          29.9833,
+          38.2333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "科洛赛",
+        "name_en": "Colossae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          29.1167,
+          37.8
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿特拉米提昂",
+        "name_en": "Adramyttium",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.9333,
+          39.5
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "安坦德鲁斯",
+        "name_en": "Antandrus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.8,
+          39.5833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "达尔达努斯",
+        "name_en": "Dardanus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.35,
+          40.0833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "罗伊特昂",
+        "name_en": "Rhoeteum",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.25,
+          40.05
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "狄昂",
+        "name_en": "Dium",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.4833,
+          40.1667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿克罗索昂",
+        "name_en": "Acrothoum",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.4,
+          40.35
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "泰苏斯",
+        "name_en": "Thyssus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.4667,
+          40.3667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "克列奥奈",
+        "name_en": "Cleonae (Athos)",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.4167,
+          40.25
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "伯伽姆斯",
+        "name_en": "Pergamus (Thrace)",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.7,
+          40.8333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "辛都斯",
+        "name_en": "Sindus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.8167,
+          40.6667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡列斯特拉",
+        "name_en": "Chalestra",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.7,
+          40.6167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "伊克奈",
+        "name_en": "Ichnae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.6,
+          40.6333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "斯特里密",
+        "name_en": "Stryme",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          25.0333,
+          40.9167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "麦塞姆布里亚",
+        "name_en": "Mesembria",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.8333,
+          42.9167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "狄凯亚",
+        "name_en": "Dicaea",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.6,
+          40.5
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "皮斯提鲁斯",
+        "name_en": "Pistyrus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.3833,
+          40.8333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "萨尔特",
+        "name_en": "Sarte",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.7,
+          40.0667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "辛古斯",
+        "name_en": "Singus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.8167,
+          40.15
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿萨",
+        "name_en": "Aesa",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.5,
+          40.2833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "皮罗鲁斯",
+        "name_en": "Pilorus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.55,
+          40.3333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "加列斯普苏斯",
+        "name_en": "Galepsus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.9833,
+          40.75
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "塞尔米列",
+        "name_en": "Sermyle",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.45,
+          40.2333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "麦吉伯纳",
+        "name_en": "Mekyberna",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.4,
+          40.3167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿菲提斯",
+        "name_en": "Aphytis",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.45,
+          40.1
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "尼阿波利斯",
+        "name_en": "Neapolis (Thrace)",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.4167,
+          40.9
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃伽",
+        "name_en": "Aege",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.5333,
+          40.4667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "斯基奥涅",
+        "name_en": "Scione",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.5167,
+          40.0333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "门德",
+        "name_en": "Mende",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.25,
+          40.0
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "埃涅亚",
+        "name_en": "Aenea",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.8833,
+          40.4667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "萨拉米斯",
+        "name_en": "Salamis",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.5,
+          37.95
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "米卡列",
+        "name_en": "Mycale",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.0833,
+          37.6667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "开俄斯",
+        "name_en": "Chios",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.1333,
+          38.3667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "列斯堡",
+        "name_en": "Lesbos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          26.3333,
+          39.1667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "迈锡尼",
+        "name_en": "Mycenae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.75,
+          37.73
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "尼叙鲁斯",
+        "name_en": "Nisyros",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.15,
+          36.5833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡利德那",
+        "name_en": "Calydna",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          27.0,
+          36.9667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "萨莫色雷斯",
+        "name_en": "Samothrace",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          25.5167,
+          40.4833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿鲁斯",
+        "name_en": "Halus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.7833,
+          39.15
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "安提库拉",
+        "name_en": "Anticyra",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.6333,
+          38.3833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡萨奈亚",
+        "name_en": "Casthanaea",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.15,
+          39.2833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "麦利波亚",
+        "name_en": "Meliboea",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.8333,
+          39.7333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "帕伽赛",
+        "name_en": "Pagasae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.95,
+          39.2833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿菲泰",
+        "name_en": "Aphetae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          23.0667,
+          39.2333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "阿克拉加斯",
+        "name_en": "Acragas",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          13.5833,
+          37.3167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡米库斯",
+        "name_en": "Camicus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          13.6333,
+          37.3333
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "革拉",
+        "name_en": "Gela",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.25,
+          37.0667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "叙拉古",
+        "name_en": "Syracuse",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.2833,
+          37.0667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡马里纳",
+        "name_en": "Camarina",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.4333,
+          36.8667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡斯门奈",
+        "name_en": "Casmenae",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          14.7,
+          37.1
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "瑞吉昂",
+        "name_en": "Rhegium",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.65,
+          38.1167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "希麦拉",
+        "name_en": "Himera",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          13.8167,
+          37.9667
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "海里亚",
+        "name_en": "Hyria",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          18.2,
+          40.0167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "泰格亚",
+        "name_en": "Tegea",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.4167,
+          37.45
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "卡利斯图",
+        "name_en": "Carystus",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          24.4167,
+          38.0167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "泰那隆",
+        "name_en": "Tainaron",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          22.4667,
+          36.3833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "派罗斯",
+        "name_en": "Pylos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          21.7,
+          36.9167
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "麦萨那",
+        "name_en": "Messana",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          15.55,
+          38.1833
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "帕佛斯",
+        "name_en": "Paphos",
+        "category": "城邦",
+        "polity_type": "城邦",
+        "period": "希波战争时期"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          32.4,
+          34.75
+        ]
+      }
+    }
+  ]
+}

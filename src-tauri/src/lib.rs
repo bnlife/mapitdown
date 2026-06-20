@@ -6,6 +6,7 @@ mod config;
 mod models;
 mod geom;
 mod tile;
+mod sources;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -61,7 +62,6 @@ fn set_tile_source(url: String, state: State<'_, AppState>) -> Result<(), String
     config::save(&data_dir, &cfg_snapshot).map_err(|e| format!("保存失败: {}", e))?;
     Ok(())
 }
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
