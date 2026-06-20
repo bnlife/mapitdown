@@ -263,25 +263,31 @@ pub fn geojson_geom_to_geometry(g: &GeoJsonGeometry) -> Result<Geometry, String>
     }
 }
 
-fn parse_position(c: &Vec<f64>) -> Result<Coord, String> {
+/// 解析单个坐标分量。
+/// 仅取前两位（经度、纬度）；GeoJSON 允许的第三维（高程 `[lng, lat, alt]`）
+/// 及更高维本阶段一律忽略——本项目的几何模型 Coord = [f64; 2] 不存高程。
+/// 历史地名点、疆域多边形均无需高程，阶段3-4 不扩展 Coord。
+fn parse_position(c: &[f64]) -> Result<Coord, String> {
     if c.len() < 2 {
         return Err(format!("坐标分量不足：{:?}", c));
     }
     Ok([c[0], c[1]])
 }
 
-fn parse_positions(positions: &Vec<Vec<f64>>) -> Result<LineString, String> {
-    positions.iter().map(parse_position).collect()
+fn parse_positions(positions: &[Vec<f64>]) -> Result<LineString, String> {
+    // 闭包内 deref coercion：iter 拿到 &Vec<f64>，传给 &[f64] 的 parse_position 会自动转。
+    // 不能直接 .map(parse_position) ——函数指针要求类型严格匹配，不触发 coercion。
+    positions.iter().map(|p| parse_position(p)).collect()
 }
 
-fn parse_polygon(rings: &Vec<Vec<Vec<f64>>>) -> Result<Polygon, String> {
+fn parse_polygon(rings: &[Vec<Vec<f64>>]) -> Result<Polygon, String> {
     if rings.is_empty() {
         return Err("Polygon 至少需要外环".to_string());
     }
     let exterior = parse_positions(&rings[0])?;
     let interiors = rings[1..]
         .iter()
-        .map(parse_positions)
+        .map(|r| parse_positions(r))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Polygon {
         exterior,
@@ -392,7 +398,14 @@ pub fn feature_to_geojson_feature(f: &Feature) -> geojson::Feature {
 // ============================================================================
 
 /// 检测一个坐标序列是否疑似跨越国际日期变更线（±180°）。
-/// 判据：相邻两点经度差的绝对值 > 180°（正常相邻点不会跨半个地球）。
+/// 判据：相邻两点经度差的绝对值 > 180°。
+///
+/// 适用前提：经度已规范化到 [-180, 180]。在此前提下，相邻点经度突变 > 180°
+/// 只可能是跨了日期变更线（走了短路径），正常相邻点不会跨半个地球。
+///
+/// 已知误报场景：若数据未经规范化（unwrap 到 [-360, 360]）或存在"绕远路"
+/// 表示（如 -170 → +170 实际是绕 0° 经线走长路径而非跨日界线），
+/// 本函数会误判。GeoJSON 标准数据不会出现这种表示，故本阶段不处理。
 ///
 /// 用途：阶段4 接 NE 全球数据时，渲染前先探测；真要切分留到阶段5 渲染处理。
 /// 返回 true 不代表一定出错，只是提醒"这里可能需要特殊处理"。
@@ -555,6 +568,17 @@ mod tests {
         assert!(feature_in_period(&f, 2026, "start", "end"));
     }
 
+    #[test]
+    fn period_filter_end_only() {
+        // 只有止年 end=300（如某遗址"公元300年废弃"，起始未知）。
+        // 语义见 feature_in_period 注释：当作 [end-tol, end+tol] 瞬时事件。
+        // 目标年命中 [100, 500] → true；目标年 501 超出 → false。
+        let f = feature_with_props(None, Some(300));
+        assert!(feature_in_period(&f, 100, "start", "end"), "目标100应命中 end-tol");
+        assert!(feature_in_period(&f, 500, "start", "end"), "目标500应命中 end+tol");
+        assert!(!feature_in_period(&f, 501, "start", "end"), "目标501超出应不命中");
+    }
+
     // ---- §5 §6 GeoJSON 双向翻译 ----
 
     #[test]
@@ -627,6 +651,84 @@ mod tests {
         )
         .unwrap();
         assert!(geojson_feature_to_feature(&gf).is_err());
+    }
+
+    #[test]
+    fn geojson_roundtrip_multilinestring() {
+        // 阶段4 AWMC 明确有 MultiLineString（交接文档警告"不要拍平"），
+        // 必须保证双向翻译正确，尤其多条线、每条独立闭合不串。
+        let gf: geojson::Feature = serde_json::from_str(
+            r#"{
+              "type": "Feature",
+              "geometry": {
+                "type": "MultiLineString",
+                "coordinates": [
+                  [[0,0],[1,1],[2,2]],
+                  [[10,10],[11,11]]
+                ]
+              },
+              "properties": null
+            }"#,
+        )
+        .unwrap();
+        let feature = geojson_feature_to_feature(&gf).unwrap();
+        match &feature.geometry {
+            Geometry::MultiLineString(lines) => {
+                assert_eq!(lines.len(), 2, "应有 2 条线");
+                assert_eq!(lines[0].len(), 3, "第一条 3 个点");
+                assert_eq!(lines[1].len(), 2, "第二条 2 个点");
+            }
+            _ => panic!("应为 MultiLineString"),
+        }
+        // 反向：线数和坐标都应保留
+        let gf2 = feature_to_geojson_feature(&feature);
+        let json2 = serde_json::to_string(&gf2).unwrap();
+        assert!(json2.contains("\"type\":\"MultiLineString\""));
+        // 两条线没被合并成一个数组（关键：不拍平）
+        assert!(
+            json2.matches("],[[").count() >= 1,
+            "两条线应各自独立成数组"
+        );
+    }
+
+    #[test]
+    fn geojson_roundtrip_multipolygon() {
+        // 多个多边形（含带洞），逻辑最复杂；阶段4 疆域 Territory 很可能用 MultiPolygon。
+        let gf: geojson::Feature = serde_json::from_str(
+            r#"{
+              "type": "Feature",
+              "geometry": {
+                "type": "MultiPolygon",
+                "coordinates": [
+                  [[[0,0],[0,5],[5,5],[5,0],[0,0]]],
+                  [[[10,10],[10,20],[20,20],[20,10],[10,10]],
+                   [[12,12],[12,18],[18,18],[18,12],[12,12]]]
+                ]
+              },
+              "properties": null
+            }"#,
+        )
+        .unwrap();
+        let feature = geojson_feature_to_feature(&gf).unwrap();
+        match &feature.geometry {
+            Geometry::MultiPolygon(polys) => {
+                assert_eq!(polys.len(), 2, "应有 2 个多边形");
+                assert_eq!(polys[0].interiors.len(), 0, "第一个无洞");
+                assert_eq!(polys[1].interiors.len(), 1, "第二个有 1 个洞");
+                assert_eq!(polys[0].exterior.len(), 5, "外环 5 点");
+                assert_eq!(polys[1].interiors[0].len(), 5, "洞 5 点");
+            }
+            _ => panic!("应为 MultiPolygon"),
+        }
+        // 反向：多边形数、洞数、坐标全部保留
+        let gf2 = feature_to_geojson_feature(&feature);
+        let json2 = serde_json::to_string(&gf2).unwrap();
+        assert!(json2.contains("\"type\":\"MultiPolygon\""));
+        // 含洞的多边形的内环坐标应出现在输出里
+        assert!(
+            json2.contains("[12.0,12.0]"),
+            "洞坐标应保留"
+        );
     }
 
     // ---- §7 日期线探测 ----
