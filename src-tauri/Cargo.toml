@@ -23,3 +23,8 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.11.3", features = [] }
 tauri-plugin-log = "2"
+# 阶段2新增：瓦片拉取需要 reqwest（异步 HTTP 客户端）
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# reqwest 的异步运行时；Tauri 命令用 #[tauri::command] async 时由 Tauri 自带的 tokio 驱动，
+# 但 reqwest 仍需 tokio 在依赖中（reqwest 0.12 默认会引入，显式声明避免歧义）
+tokio = { version = "1", features = ["full"] }
