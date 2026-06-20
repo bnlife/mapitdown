@@ -460,6 +460,15 @@ async function addMapLayer(layerId, source, category, period, bbox) {
       source: layerId,
       paint: PAINT_DEFAULTS[layerType],
     });
+    // fill-opacity=0 时整个 fill 图层不渲染，额外加 line 图层描边以显示多边形边界
+    if (layerType === 'fill') {
+      mapInstance.addLayer({
+        id: layerId + ':outline',
+        type: 'line',
+        source: layerId,
+        paint: PAINT_DEFAULTS.line,
+      });
+    }
   } catch (e) {
     throw e;
   } finally {
@@ -470,6 +479,9 @@ async function addMapLayer(layerId, source, category, period, bbox) {
 /** 从地图移除图层（安全操作，不存在则跳过） */
 function removeMapLayer(layerId) {
   try {
+    if (mapInstance.getLayer(layerId + ':outline')) {
+      mapInstance.removeLayer(layerId + ':outline');
+    }
     if (mapInstance.getLayer(layerId)) {
       mapInstance.removeLayer(layerId);
     }
