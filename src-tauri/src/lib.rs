@@ -3,6 +3,8 @@
 // 缓存和配置统一放在 app_data_dir（Windows: AppData\Roaming\com.mapitdown.app\）
 
 mod config;
+mod models;
+mod geom;
 mod tile;
 
 use std::path::PathBuf;
