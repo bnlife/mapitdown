@@ -114,9 +114,26 @@ fn get_layer_features(
     if bbox.len() != 4 {
         return Err(format!("bbox 必须是 4 个元素 [min_lng, min_lat, max_lng, max_lat]，实际: {} 个", bbox.len()));
     }
+    let [min_lng, min_lat, max_lng, max_lat] = [bbox[0], bbox[1], bbox[2], bbox[3]];
+
+    // 校验值的有效性
+    if !min_lng.is_finite() || !min_lat.is_finite() || !max_lng.is_finite() || !max_lat.is_finite() {
+        return Err("bbox 包含 NaN 或 Infinity 等非有限数值".to_string());
+    }
+    if min_lat > max_lat {
+        return Err(format!("bbox 纬度反序: min_lat({}) > max_lat({})", min_lat, max_lat));
+    }
+    if min_lat < -90.0 || min_lat > 90.0 || max_lat < -90.0 || max_lat > 90.0 {
+        return Err(format!("bbox 纬度超出范围 [-90, 90]: min_lat={}, max_lat={}", min_lat, max_lat));
+    }
+    if min_lng < -180.0 || min_lng > 180.0 || max_lng < -180.0 || max_lng > 180.0 {
+        return Err(format!("bbox 经度超出范围 [-180, 180]: min_lng={}, max_lng={}", min_lng, max_lng));
+    }
+    // 注意：允许 min_lng > max_lng（跨日界线，如 min_lng=170, max_lng=-170）
+
     let dir_name = source_to_dir_name(&source)?;
     let data_path = data_dir(dir_name);
-    let bbox = models::Bbox::new(bbox[0], bbox[1], bbox[2], bbox[3]);
+    let bbox = models::Bbox::new(min_lng, min_lat, max_lng, max_lat);
 
     let features: Vec<models::Feature> = match source.as_str() {
         "chgis" => sources::chgis::ChgisSource::new(&data_path)
@@ -306,5 +323,56 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&json).expect("返回的字符串应为合法 JSON");
         let features = parsed.get("features").expect("应有 features 字段").as_array().expect("features 应为数组");
         assert!(!features.is_empty(), "mediterranean roads 应有要素");
+    }
+
+    // ========== Bug 3: get_layer_features 校验测试 ==========
+
+    #[test]
+    fn get_layer_features_nan_bbox_returns_error() {
+        let result = get_layer_features(
+            "ne".to_string(),
+            "coastline".to_string(),
+            None,
+            vec![f64::NAN, -90.0, 180.0, 90.0],
+        );
+        assert!(result.is_err(), "NaN bbox 应返回 Err");
+        assert!(result.unwrap_err().contains("NaN"), "错误消息应含 NaN 相关提示");
+    }
+
+    #[test]
+    fn get_layer_features_lat_reversed_returns_error() {
+        let result = get_layer_features(
+            "ne".to_string(),
+            "coastline".to_string(),
+            None,
+            vec![-180.0, 90.0, 180.0, -90.0], // min_lat=90 > max_lat=-90
+        );
+        assert!(result.is_err(), "纬度反序应返回 Err");
+        assert!(result.unwrap_err().contains("反序"), "错误消息应含'反序'");
+    }
+
+    #[test]
+    fn get_layer_features_crosses_date_line_works() {
+        // 跨日界线 bbox 应正常工作（min_lng > max_lng 合法）
+        let result = get_layer_features(
+            "ne".to_string(),
+            "coastline".to_string(),
+            None,
+            vec![170.0, -90.0, -170.0, 90.0],
+        );
+        let json = result.expect("跨日界线 bbox 应正常工作");
+        assert!(json.contains("FeatureCollection"), "返回应包含 FeatureCollection");
+    }
+
+    #[test]
+    fn get_layer_features_lat_out_of_range_returns_error() {
+        let result = get_layer_features(
+            "ne".to_string(),
+            "coastline".to_string(),
+            None,
+            vec![-180.0, -100.0, 180.0, -80.0],
+        );
+        assert!(result.is_err(), "纬度超范围应返回 Err");
+        assert!(result.unwrap_err().contains("超出范围"), "错误消息应含'超出范围'");
     }
 }

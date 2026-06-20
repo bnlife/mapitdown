@@ -94,6 +94,21 @@ pub struct Bbox {
 
 impl Bbox {
     pub fn new(min_lng: f64, min_lat: f64, max_lng: f64, max_lat: f64) -> Self {
+        assert!(min_lng.is_finite(), "Bbox::new: min_lng 不是有效数字: {}", min_lng);
+        assert!(min_lat.is_finite(), "Bbox::new: min_lat 不是有效数字: {}", min_lat);
+        assert!(max_lng.is_finite(), "Bbox::new: max_lng 不是有效数字: {}", max_lng);
+        assert!(max_lat.is_finite(), "Bbox::new: max_lat 不是有效数字: {}", max_lat);
+        assert!(min_lat <= max_lat,
+            "Bbox::new: 纬度反序（min_lat={} > max_lat={}）", min_lat, max_lat);
+        assert!(min_lat >= -90.0 && min_lat <= 90.0,
+            "Bbox::new: min_lat={} 超出 [-90, 90]", min_lat);
+        assert!(max_lat >= -90.0 && max_lat <= 90.0,
+            "Bbox::new: max_lat={} 超出 [-90, 90]", max_lat);
+        assert!(min_lng >= -180.0 && min_lng <= 180.0,
+            "Bbox::new: min_lng={} 超出 [-180, 180]", min_lng);
+        assert!(max_lng >= -180.0 && max_lng <= 180.0,
+            "Bbox::new: max_lng={} 超出 [-180, 180]", max_lng);
+        // 注意：允许 min_lng > max_lng（跨日界线，如 min_lng=170, max_lng=-170）
         Bbox {
             min_lng,
             min_lat,
@@ -113,9 +128,17 @@ impl Bbox {
     }
 
     /// 中心点 [lng, lat]。
+    /// 支持跨日界线 bbox（min_lng > max_lng 时正确计算中心经度）。
     pub fn center(&self) -> Coord {
+        let center_lng = if self.min_lng > self.max_lng {
+            // 跨日界线：在 [min_lng, max_lng+360] 区间取中点，再规范化到 [-180, 180]
+            let raw = (self.min_lng + self.max_lng + 360.0) / 2.0;
+            if raw > 180.0 { raw - 360.0 } else { raw }
+        } else {
+            (self.min_lng + self.max_lng) / 2.0
+        };
         [
-            (self.min_lng + self.max_lng) / 2.0,
+            center_lng,
             (self.min_lat + self.max_lat) / 2.0,
         ]
     }
@@ -162,5 +185,92 @@ mod tests {
     #[test]
     fn feature_kind_default_is_normal() {
         assert_eq!(FeatureKind::default(), FeatureKind::Normal);
+    }
+
+    // ========== Bug 2: Bbox::center 跨日界线测试 ==========
+
+    #[test]
+    fn bbox_center_crosses_date_line_near_180() {
+        // min_lng=170, max_lng=-170，跨度20度，中心应在180°（或-180°）
+        let b = Bbox::new(170.0, 25.0, -170.0, 30.0);
+        let center = b.center();
+        // 中心经度应为180.0或-180.0（两者在地理上等价）
+        assert!((center[0] - 180.0).abs() < 1e-9 || (center[0] - (-180.0)).abs() < 1e-9,
+            "跨日界线 bbox [170, -170] 中心应为180或-180，实际: {}", center[0]);
+        assert!((center[1] - 27.5).abs() < 1e-9, "纬度中心应为27.5");
+    }
+
+    #[test]
+    fn bbox_center_crosses_date_line_90() {
+        // min_lng=90, max_lng=-90，跨度180度，中心应在180°（或-180°）
+        let b = Bbox::new(90.0, -10.0, -90.0, 10.0);
+        let center = b.center();
+        assert!((center[0] - 180.0).abs() < 1e-9 || (center[0] - (-180.0)).abs() < 1e-9,
+            "跨日界线 bbox [90, -90] 中心应为180或-180，实际: {}", center[0]);
+    }
+
+    #[test]
+    fn bbox_center_normal_case() {
+        // 不跨日界线，验证原有逻辑不变
+        let b = Bbox::new(10.0, 20.0, 30.0, 40.0);
+        assert_eq!(b.center(), [20.0, 30.0]);
+    }
+
+    #[test]
+    fn bbox_center_crosses_date_line_negative() {
+        // min_lng=179, max_lng=-179，跨度2度，中心应在180°（或-180°）
+        let b = Bbox::new(179.0, 0.0, -179.0, 1.0);
+        let center = b.center();
+        assert!((center[0] - 180.0).abs() < 1e-9 || (center[0] - (-180.0)).abs() < 1e-9,
+            "跨日界线 bbox [179, -179] 中心应为180或-180，实际: {}", center[0]);
+    }
+
+    // ========== Bug 3: Bbox::new 校验测试 ==========
+
+    #[test]
+    fn bbox_new_normal_construction() {
+        let b = Bbox::new(10.0, 20.0, 30.0, 40.0);
+        assert_eq!(b.min_lng, 10.0);
+        assert_eq!(b.min_lat, 20.0);
+        assert_eq!(b.max_lng, 30.0);
+        assert_eq!(b.max_lat, 40.0);
+    }
+
+    #[test]
+    #[should_panic(expected = "纬度反序")]
+    fn bbox_new_lat_reversed_panics() {
+        Bbox::new(10.0, 40.0, 30.0, 20.0); // min_lat=40 > max_lat=20
+    }
+
+    #[test]
+    #[should_panic(expected = "超出")]
+    fn bbox_new_lng_out_of_range_panics() {
+        Bbox::new(190.0, 0.0, 200.0, 10.0); // min_lng 超出 [-180, 180]
+    }
+
+    #[test]
+    #[should_panic(expected = "超出")]
+    fn bbox_new_lat_out_of_range_panics() {
+        Bbox::new(0.0, -100.0, 10.0, -80.0); // min_lat 超出 [-90, 90]
+    }
+
+    #[test]
+    #[should_panic(expected = "有效数字")]
+    fn bbox_new_nan_panics() {
+        Bbox::new(f64::NAN, 0.0, 10.0, 10.0);
+    }
+
+    #[test]
+    #[should_panic(expected = "有效数字")]
+    fn bbox_new_infinity_panics() {
+        Bbox::new(0.0, 0.0, f64::INFINITY, 10.0);
+    }
+
+    #[test]
+    fn bbox_new_crosses_date_line_is_valid() {
+        // 跨日界线（min_lng > max_lng）是合法的
+        let b = Bbox::new(170.0, 25.0, -170.0, 30.0);
+        assert_eq!(b.min_lng, 170.0);
+        assert_eq!(b.max_lng, -170.0);
     }
 }
