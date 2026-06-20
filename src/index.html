@@ -82,7 +82,11 @@
                     <span class="section-title">用户地图数据</span>
                 </div>
                 <div class="section-body" style="display: none;">
-                    <p class="placeholder-text">暂未实现</p>
+                    <div class="user-layer-controls">
+                        <button id="btn-load-user-layer" class="load-layer-btn">＋ 加载文件</button>
+                        <input type="file" id="user-layer-file-input" multiple accept=".json,.geo.json" style="display: none;">
+                    </div>
+                    <div class="layer-grid" id="user-layers"></div>
                 </div>
             </div>
         </div>
@@ -97,10 +101,10 @@
             <button class="tool-btn active" data-tool="browse" title="浏览">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/><path d="M8 4l-2.5 2.5M8 4l2.5 2.5M8 12l-2.5-2.5M8 12l2.5-2.5"/><polygon points="8,1 9.5,3.5 8,3 6.5,3.5" fill="currentColor" stroke="none"/><polygon points="8,15 9.5,12.5 8,13 6.5,12.5" fill="currentColor" stroke="none"/><polygon points="1,8 3.5,6.5 3,8 3.5,9.5" fill="currentColor" stroke="none"/><polygon points="15,8 12.5,6.5 13,8 12.5,9.5" fill="currentColor" stroke="none"/></svg>
             </button>
-            <button class="tool-btn" data-tool="annotate" title="标注">
+            <button class="tool-btn" data-tool="annotate" title="文本标注">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5l-3 3V6a2 2 0 0 1 2-2z"/><path d="M5.5 5.5v3M5.5 5.5h2.5"/></svg>
             </button>
-            <button id="btn-clear-annotations" title="清空所有标注" style="display:none;width:32px;height:28px;border:none;background:transparent;cursor:pointer;border-radius:3px;color:#888;padding:0;">
+            <button id="btn-clear-annotations" title="清空标注" style="display:none;width:32px;height:28px;border:none;background:transparent;cursor:pointer;border-radius:3px;color:#888;padding:0;">
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10"/></svg>
             </button>
             <button class="tool-btn" data-tool="measure_dist" title="测距">
@@ -108,6 +112,9 @@
             </button>
             <button class="tool-btn" data-tool="measure_area" title="测面积">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="4,2 12,2 14,10 8,14 2,10"/></svg>
+            </button>
+            <button class="tool-btn" data-tool="circle" title="测圆面积">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/></svg>
             </button>
         </div>
     </div>

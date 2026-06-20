@@ -53,6 +53,7 @@ export const layerState = {
   chinaYear: 750,
   worldYear: 117,
   mapReady: false,
+  userGeoJsonCache: new Map(),  // 缓存用户图层的GeoJSON数据
 };
 
 // ============================================
@@ -156,6 +157,20 @@ async function toggleLayer(layer, isChecked) {
     if (state.bboxState === BboxState.LOADING) {
       console.warn('[state] LOADING中，拒绝勾选:', layerId);
       syncCheckboxUI(layerId, false);
+      return;
+    }
+
+    // 用户图层使用缓存数据
+    if (layer.source === 'user') {
+      const cachedGeoJson = layerState.userGeoJsonCache.get(layerId);
+      if (!cachedGeoJson) {
+        console.error('[map] 用户图层缓存不存在:', layerId);
+        syncCheckboxUI(layerId, false);
+        return;
+      }
+      addUserMapLayer(layerId, cachedGeoJson);
+      layerState.checked.add(layerId);
+      console.log('[map] 用户图层已添加:', layerId);
       return;
     }
 
@@ -458,4 +473,207 @@ export function onBboxSettled() {
 export function onBboxCleared() {
   if (state.infoBboxEl) state.infoBboxEl.style.display = 'none';
   if (state.infoAreaEl) state.infoAreaEl.style.display = 'none';
+}
+
+// ============================================
+// 用户图层管理
+// ============================================
+
+/**
+ * 向地图添加用户图层（使用缓存的GeoJSON数据）
+ * @param {string} layerId - 图层ID（如 "user:0 爱琴海沿岸城邦"）
+ * @param {object} geojson - FeatureCollection对象
+ */
+function addUserMapLayer(layerId, geojson) {
+  // 检测几何类型
+  const layerType = detectGeoJsonType(geojson);
+  
+  state.mapInstance.addSource(layerId, { type: 'geojson', data: geojson });
+  state.mapInstance.addLayer({
+    id: layerId,
+    type: layerType,
+    source: layerId,
+    paint: PAINT_DEFAULTS[layerType],
+  });
+  
+  // fill-opacity=0 时整个 fill 图层不渲染，额外加 line 图层描边以显示多边形边界
+  if (layerType === 'fill') {
+    state.mapInstance.addLayer({
+      id: layerId + ':outline',
+      type: 'line',
+      source: layerId,
+      paint: PAINT_DEFAULTS.line,
+    });
+  }
+}
+
+/**
+ * 检测GeoJSON数据的主要几何类型
+ * @param {object} geojson - FeatureCollection对象
+ * @returns {string} 'circle' | 'line' | 'fill'
+ */
+function detectGeoJsonType(geojson) {
+  if (!geojson || !geojson.features || geojson.features.length === 0) {
+    return 'fill';  // 默认返回fill
+  }
+  
+  const typeCount = { point: 0, line: 0, polygon: 0 };
+  
+  for (const feature of geojson.features) {
+    if (!feature.geometry) continue;
+    const geomType = feature.geometry.type;
+    if (geomType === 'Point' || geomType === 'MultiPoint') {
+      typeCount.point++;
+    } else if (geomType === 'LineString' || geomType === 'MultiLineString') {
+      typeCount.line++;
+    } else if (geomType === 'Polygon' || geomType === 'MultiPolygon') {
+      typeCount.polygon++;
+    }
+  }
+  
+  // 返回数量最多的类型
+  if (typeCount.point >= typeCount.line && typeCount.point >= typeCount.polygon) {
+    return 'circle';
+  } else if (typeCount.line >= typeCount.polygon) {
+    return 'line';
+  }
+  return 'fill';
+}
+
+/**
+ * 渲染用户图层列表
+ */
+function renderUserLayers() {
+  const container = document.getElementById('user-layers');
+  if (!container) return;
+  container.innerHTML = '';
+
+  const layers = layerState.categories.user;
+  if (!layers || layers.length === 0) return;
+
+  layers.forEach(function(layer) {
+    const layerId = layer.source + ':' + layer.id;
+    const div = document.createElement('div');
+    div.className = 'layer-item';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.id = 'chk-' + layerId;
+    checkbox.checked = layerState.checked.has(layerId);
+    checkbox.addEventListener('change', function() {
+      toggleLayer(layer, checkbox.checked);
+    });
+
+    const label = document.createElement('label');
+    label.htmlFor = 'chk-' + layerId;
+    label.textContent = layer.label;
+    label.title = layer.label;
+
+    div.appendChild(checkbox);
+    div.appendChild(label);
+    container.appendChild(div);
+  });
+}
+
+/**
+ * 处理用户选择的文件
+ * @param {FileList} files - 用户选择的文件列表
+ */
+async function handleUserLayerFileLoad(files) {
+  if (!files || files.length === 0) return;
+  
+  // 按文件名排序
+  const fileArray = Array.from(files).sort((a, b) => a.name.localeCompare(b.name));
+  
+  let successCount = 0;
+  let failCount = 0;
+  const failedFiles = [];
+  
+  for (const file of fileArray) {
+    // 生成图层ID（文件名去扩展名）
+    const layerName = file.name.replace(/\.(json|geo\.json)$/i, '');
+    const layerId = 'user:' + layerName;
+    
+    // 检查是否已加载（按文件名判重）
+    if (layerState.categories.user.some(l => l.id === layerName)) {
+      console.log('[map] 用户图层已存在，跳过:', layerName);
+      continue;
+    }
+    
+    try {
+      // 读取文件内容
+      const content = await readFileAsText(file);
+      const geojson = JSON.parse(content);
+      
+      // 验证GeoJSON格式
+      if (!geojson.type || geojson.type !== 'FeatureCollection') {
+        throw new Error('不是有效的FeatureCollection');
+      }
+      
+      // 缓存GeoJSON数据
+      layerState.userGeoJsonCache.set(layerId, geojson);
+      
+      // 添加到图层列表
+      layerState.categories.user.push({
+        source: 'user',
+        id: layerName,
+        label: layerName,
+        filtered: false,
+      });
+      
+      successCount++;
+      console.log('[map] 用户图层加载成功:', layerName);
+    } catch (e) {
+      failCount++;
+      failedFiles.push(file.name);
+      console.error('[map] 用户图层加载失败:', file.name, e);
+    }
+  }
+  
+  // 刷新用户图层列表
+  renderUserLayers();
+  
+  // 显示结果提示
+  if (failCount > 0) {
+    const msg = successCount > 0 
+      ? `${successCount}个加载成功，${failCount}个失败：${failedFiles.join(', ')}`
+      : `${failCount}个加载失败：${failedFiles.join(', ')}`;
+    alert(msg);
+  } else if (successCount > 0) {
+    console.log(`[map] 成功加载${successCount}个用户图层`);
+  }
+}
+
+/**
+ * 读取文件内容为文本
+ * @param {File} file - 文件对象
+ * @returns {Promise<string>}
+ */
+function readFileAsText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('文件读取失败'));
+    reader.readAsText(file);
+  });
+}
+
+/**
+ * 绑定用户图层控制按钮事件
+ */
+export function bindUserLayerControls() {
+  const btn = document.getElementById('btn-load-user-layer');
+  const fileInput = document.getElementById('user-layer-file-input');
+  
+  if (btn && fileInput) {
+    btn.addEventListener('click', () => {
+      fileInput.click();
+    });
+    
+    fileInput.addEventListener('change', (e) => {
+      handleUserLayerFileLoad(e.target.files);
+      // 清空input以便再次选择相同文件
+      fileInput.value = '';
+    });
+  }
 }

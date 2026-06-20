@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use tauri::Manager;
 use tauri::State;
 use sources::DataSource;
+use sources::user_source::parse_user_geojson;
 
 /// 数据源目录辅助：cache/sources/{name}
 fn data_dir(name: &str) -> PathBuf {
@@ -248,6 +249,23 @@ fn save_annotations(content: String, state: State<'_, AppState>) -> Result<(), S
     std::fs::write(&path, &content)
         .map_err(|e| format!("写入标注文件失败: {}", e))
 }
+
+/// 加载用户自选的 GeoJSON 文件图层，返回 FeatureCollection JSON 字符串。
+/// 不做 bbox 过滤，全量返回。文件不存在/格式错误/解析失败都返回 Err。
+#[tauri::command]
+fn load_user_layer(path: String) -> Result<String, String> {
+    let features = parse_user_geojson(&path)?;
+    let geojson_features: Vec<geojson::Feature> = features
+        .iter()
+        .map(geom::feature_to_geojson_feature)
+        .collect();
+    let fc = geojson::FeatureCollection {
+        features: geojson_features,
+        bbox: None,
+        foreign_members: None,
+    };
+    serde_json::to_string(&fc).map_err(|e| format!("序列化失败: {}", e))
+}
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -284,7 +302,8 @@ pub fn run() {
             polygon_area,
             bbox_area,
             load_annotations,
-            save_annotations
+            save_annotations,
+            load_user_layer
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -453,5 +472,35 @@ mod tests {
         );
         assert!(result.is_err(), "纬度超范围应返回 Err");
         assert!(result.unwrap_err().contains("超出范围"), "错误消息应含'超出范围'");
+    }
+
+    // ========== load_user_layer 测试 ==========
+
+    #[test]
+    fn load_user_layer_success() {
+        let fixtures_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("fixtures");
+        let path = fixtures_dir.join("user_points_sample.geojson");
+        let result = load_user_layer(path.to_str().unwrap().to_string());
+        let json = result.expect("user_points_sample 应成功返回");
+        assert!(json.contains("FeatureCollection"), "返回应包含 FeatureCollection");
+        assert!(!json.is_empty(), "返回不应为空");
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("返回应为合法 JSON");
+        let features = parsed.get("features").expect("应有 features 字段").as_array().expect("features 应为数组");
+        assert_eq!(features.len(), 154, "user_points_sample 应有 154 个要素");
+    }
+
+    #[test]
+    fn load_user_layer_nonexistent_path() {
+        let result = load_user_layer("/nonexistent/path/to/file.geojson".to_string());
+        assert!(result.is_err(), "不存在的路径应返回 Err");
+        let err = result.unwrap_err();
+        assert!(
+            err.contains("读文件失败") || err.contains("No such file") || err.contains("not found"),
+            "错误消息应表明文件读取失败，实际: {}",
+            err
+        );
     }
 }

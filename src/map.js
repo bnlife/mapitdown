@@ -9,8 +9,8 @@
 
 import { initBboxInteraction, recalcBboxFromOverlay } from './map-bbox.js';
 import { initInfoOverlay, updateBboxInfo } from './map-info.js';
-import { initToolbar, initAnnotateInteraction, initMeasureDistInteraction, initMeasureAreaInteraction, loadAnnotationsOnStart } from './map-toolbar.js';
-import { loadLayerCategories, bindPeriodSelectors, bindSectionToggles, layerState } from './map-layers.js';
+import { initToolbar, initAnnotateInteraction, initMeasureDistInteraction, initMeasureAreaInteraction, initMeasureCircleInteraction, loadAnnotationsOnStart } from './map-toolbar.js';
+import { loadLayerCategories, bindPeriodSelectors, bindSectionToggles, bindUserLayerControls, layerState } from './map-layers.js';
 
 const { invoke } = window.__TAURI__.core;
 
@@ -35,6 +35,9 @@ export const state = {
   measureDistMouseDownPos: null,
   measureAreaPoints: [],
   measureAreaMouseDownPos: null,
+  circleCenter: null,
+  circleEdgePoint: null,
+  circleMouseDownPos: null,
   infoCoordsEl: null,
   infoBboxEl: null,
   infoAreaEl: null,
@@ -217,6 +220,7 @@ function initMap() {
       initAnnotateInteraction();
       initMeasureDistInteraction();
       initMeasureAreaInteraction();
+      initMeasureCircleInteraction();
       loadAnnotationsOnStart();
 
       state.mapInstance.on('moveend', function() {
@@ -301,6 +305,7 @@ function bindMenu() {
   bindMenu();
   bindPeriodSelectors();
   bindSectionToggles();
+  bindUserLayerControls();
   initMap();
   loadLayerCategories();
 })();
