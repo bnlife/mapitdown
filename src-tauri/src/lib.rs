@@ -12,6 +12,17 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::Manager;
 use tauri::State;
+use sources::DataSource;
+
+/// 数据源目录辅助：cache/sources/{name}
+fn data_dir(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("cache")
+        .join("sources")
+        .join(name)
+}
 
 /// 应用共享状态。
 struct AppState {
@@ -45,6 +56,86 @@ async fn get_tile(
 fn get_tile_source(state: State<'_, AppState>) -> Result<String, String> {
     let guard = state.cfg.lock().map_err(|e| format!("锁失败: {}", e))?;
     Ok(guard.tile_source.clone())
+}
+
+/// 返回按板块分组的图层清单（硬编码，UI 决策的板块归属和过滤标记）。
+#[tauri::command]
+fn get_layer_categories() -> serde_json::Value {
+    serde_json::json!({
+        "ne": [
+            {"id":"coastline","label":"海岸线","source":"ne","filtered":false},
+            {"id":"lakes","label":"湖泊","source":"ne","filtered":false},
+            {"id":"rivers_lake_centerlines","label":"河流中心线","source":"ne","filtered":false},
+            {"id":"admin_0_countries","label":"国家","source":"ne","filtered":false},
+            {"id":"admin_1_states_provinces","label":"省州","source":"ne","filtered":false},
+            {"id":"populated_places","label":"城市","source":"ne","filtered":false},
+            {"id":"ports","label":"港口","source":"ne","filtered":false},
+            {"id":"urban_areas","label":"现代城区","source":"ne","filtered":false}
+        ],
+        "world": [
+            {"id":"political_background","label":"政治区域","source":"mediterranean","filtered":true},
+            {"id":"provinces","label":"行省边界","source":"mediterranean","filtered":true},
+            {"id":"roads","label":"道路","source":"mediterranean","filtered":false},
+            {"id":"aqueducts","label":"引水渠","source":"mediterranean","filtered":false},
+            {"id":"canals","label":"运河","source":"mediterranean","filtered":false},
+            {"id":"walls","label":"城墙","source":"mediterranean","filtered":false},
+            {"id":"urban_areas","label":"古城城区","source":"mediterranean","filtered":false},
+            {"id":"regional_names","label":"区域名标注","source":"mediterranean","filtered":false}
+        ],
+        "china": [
+            {"id":"prefectures","label":"府州","source":"chgis","filtered":true},
+            {"id":"counties","label":"县治","source":"chgis","filtered":true},
+            {"id":"capitals_all","label":"治所-各级","source":"chgis","filtered":true},
+            {"id":"capitals_cnty","label":"治所-县级","source":"chgis","filtered":true},
+            {"id":"rivers","label":"河流","source":"chgis","filtered":true}
+        ],
+        "user": []
+    })
+}
+
+/// source 名 → cache/sources/ 下的目录名（两者不总一致）。
+fn source_to_dir_name(source: &str) -> Result<&str, String> {
+    match source {
+        "chgis" => Ok("chgis"),
+        "mediterranean" => Ok("mediterranean"),
+        "ne" => Ok("ne"),
+        _ => Err(format!("未知数据源: {}", source)),
+    }
+}
+
+/// 获取指定图层的 GeoJSON 要素。
+#[tauri::command]
+fn get_layer_features(
+    source: String,
+    category: String,
+    period: Option<i64>,
+) -> Result<String, String> {
+    let dir_name = source_to_dir_name(&source)?;
+    let data_path = data_dir(dir_name);
+    let bbox = models::Bbox::new(-180.0, -90.0, 180.0, 90.0);
+
+    let features: Vec<models::Feature> = match source.as_str() {
+        "chgis" => sources::chgis::ChgisSource::new(&data_path)
+            .get_features(&category, &bbox, period)?,
+        "mediterranean" => sources::mediterranean::MediterraneanSource::new(&data_path)
+            .get_features(&category, &bbox, period)?,
+        "ne" => sources::natural_earth::NeSource::new(&data_path)
+            .get_features(&category, &bbox, period)?,
+        _ => return Err(format!("未知数据源: {}", source)),
+    };
+
+    let geojson_features: Vec<geojson::Feature> = features
+        .iter()
+        .map(geom::feature_to_geojson_feature)
+        .collect();
+
+    let fc = geojson::FeatureCollection {
+        features: geojson_features,
+        bbox: None,
+        foreign_members: None,
+    };
+
+    serde_json::to_string(&fc).map_err(|e| format!("序列化失败: {}", e))
 }
 
 /// 设置当前图源 URL 模板，并持久化。
@@ -91,8 +182,122 @@ pub fn run() {
             greet,
             get_tile,
             get_tile_source,
-            set_tile_source
+            set_tile_source,
+            get_layer_categories,
+            get_layer_features
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn get_layer_categories_structure() {
+        let v = get_layer_categories();
+
+        // 四个板块都存在
+        assert!(v.get("ne").is_some(), "应有 ne 板块");
+        assert!(v.get("world").is_some(), "应有 world 板块");
+        assert!(v.get("china").is_some(), "应有 china 板块");
+        assert!(v.get("user").is_some(), "应有 user 板块");
+
+        // ne 8 个图层（无过滤）
+        let ne = v.get("ne").unwrap().as_array().unwrap();
+        assert_eq!(ne.len(), 8, "ne 应有 8 个图层");
+        for item in ne {
+            assert_eq!(item.get("filtered").unwrap().as_bool().unwrap(), false, "ne 图层 filtered 应全为 false");
+        }
+
+        // world 8 个图层（原 AWMC + DARMC，不含 NE）
+        let world = v.get("world").unwrap().as_array().unwrap();
+        assert_eq!(world.len(), 8, "world 应有 8 个图层");
+
+        // china 5 个图层
+        let china = v.get("china").unwrap().as_array().unwrap();
+        assert_eq!(china.len(), 5, "china 应有 5 个图层");
+
+        // user 0 个图层
+        let user = v.get("user").unwrap().as_array().unwrap();
+        assert_eq!(user.len(), 0, "user 应有 0 个图层");
+
+        // 每个条目有 id / label / source / filtered
+        let first_china = &china[0];
+        assert!(first_china.get("id").is_some(), "条目应有 id");
+        assert!(first_china.get("label").is_some(), "条目应有 label");
+        assert!(first_china.get("source").is_some(), "条目应有 source");
+        assert!(first_china.get("filtered").is_some(), "条目应有 filtered");
+
+        // 验证 china 板块图层 id 列表
+        let china_ids: Vec<&str> = china
+            .iter()
+            .map(|item| item.get("id").unwrap().as_str().unwrap())
+            .collect();
+        assert_eq!(
+            china_ids,
+            vec!["prefectures", "counties", "capitals_all", "capitals_cnty", "rivers"]
+        );
+
+        // 验证 ne 板块图层 id 列表
+        let ne_ids: Vec<&str> = ne
+            .iter()
+            .map(|item| item.get("id").unwrap().as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ne_ids,
+            vec!["coastline", "lakes", "rivers_lake_centerlines", "admin_0_countries",
+                 "admin_1_states_provinces", "populated_places", "ports", "urban_areas"]
+        );
+
+        // 验证 world 板块最后一个图层是 regional_names（AWMC 区域名标注）
+        let last_world = &world[world.len() - 1];
+        assert_eq!(last_world.get("id").unwrap().as_str().unwrap(), "regional_names");
+        assert_eq!(last_world.get("source").unwrap().as_str().unwrap(), "mediterranean");
+    }
+
+    #[test]
+    fn get_layer_features_ne_coastline() {
+        let result = get_layer_features(
+            "ne".to_string(),
+            "coastline".to_string(),
+            None,
+        );
+        let json = result.expect("ne coastline 应成功返回（数据文件存在，M110回退M50）");
+        assert!(json.contains("FeatureCollection"), "返回的字符串应包含 FeatureCollection");
+        assert!(!json.is_empty(), "返回不应为空");
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("返回的字符串应为合法 JSON");
+        let features = parsed.get("features").expect("应有 features 字段").as_array().expect("features 应为数组");
+        assert!(!features.is_empty(), "features 应非空（ne coastline 应有要素）");
+    }
+
+    #[test]
+    fn get_layer_features_unknown_source() {
+        let result = get_layer_features(
+            "unknown_source".to_string(),
+            "anything".to_string(),
+            None,
+        );
+        assert!(result.is_err(), "未知数据源应返回 Err");
+        assert!(
+            result.unwrap_err().contains("未知数据源"),
+            "错误消息应含'未知数据源'"
+        );
+    }
+
+    #[test]
+    fn get_layer_features_mediterranean_roads() {
+        let result = get_layer_features(
+            "mediterranean".to_string(),
+            "roads".to_string(),
+            None,
+        );
+        let json = result.expect("mediterranean roads 应成功返回（数据文件存在）");
+        assert!(json.contains("FeatureCollection"), "返回的字符串应包含 FeatureCollection");
+        assert!(!json.is_empty(), "返回不应为空");
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("返回的字符串应为合法 JSON");
+        let features = parsed.get("features").expect("应有 features 字段").as_array().expect("features 应为数组");
+        assert!(!features.is_empty(), "mediterranean roads 应有要素");
+    }
 }

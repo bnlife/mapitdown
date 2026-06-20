@@ -2,12 +2,27 @@
 // 职责：定义统一接口 + GeoJSON→Feature 批量翻译。不提下载（下载是各源自己的事）。
 
 pub mod user_source;
-pub mod darmc;
-pub mod awmc;
+pub mod mediterranean;
 pub mod natural_earth;
 pub mod chgis;
 
 use crate::models::{Bbox, Feature};
+
+/// 要素级时期过滤：feature 的 properties.year 在 period±tolerance 内返回 true。
+/// period=None 或 feature 无 year 字段时返回 true（不过滤）。
+pub fn feature_year_match(feature: &geojson::Feature, period: Option<i64>, tolerance: i64) -> bool {
+    match period {
+        None => true,
+        Some(p) => {
+            feature.properties
+                .as_ref()
+                .and_then(|props| props.get("year"))
+                .and_then(|v| v.as_i64())
+                .map(|y| (y - p).abs() <= tolerance)
+                .unwrap_or(true)
+        }
+    }
+}
 
 /// 所有固定数据源（NE/CHGIS/AWMC/DARMC）实现这个接口。
 /// 渲染层/上层统一调它，不关心是哪个源。

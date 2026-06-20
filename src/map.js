@@ -1,4 +1,6 @@
-// 地图工作台前端逻辑（阶段2：瓦片走 tile:// 协议 → invoke Rust → M1 缓存）
+// 地图工作台前端逻辑
+// 阶段2：瓦片走 tile:// 协议 → invoke Rust → M1 缓存
+// 阶段5：左侧面板图层管理 → 时期选择 → MapLibre 叠加
 //
 // 链路：MapLibre 发起瓦片请求 → addProtocol('tile', ...) 拦截 →
 //       invoke('get_tile', {z,x,y}) → Rust 查缓存/拉源站 → 返回 ArrayBuffer 给 MapLibre
@@ -7,10 +9,63 @@
 
 const { invoke } = window.__TAURI__.core;
 
-// 拦截 tile:// 协议。MapLibre 遇到 tile:// 的瓦片 URL 会调到这里。
+// ============================================
+// 常量：图层类型映射 & 默认样式（阶段5全黑色，TD-5技术债）
+// ============================================
+
+// 几何类型映射：category → MapLibre layer type
+const LAYER_TYPE_MAP = {
+  // 点 → circle
+  counties: 'circle',
+  capitals_all: 'circle',
+  capitals_cnty: 'circle',
+  rivers: 'circle',             // chgis 的河流是点
+  populated_places: 'circle',
+  ports: 'circle',
+  // 线 → line
+  roads: 'line',
+  aqueducts: 'line',
+  canals: 'line',
+  walls: 'line',
+  regional_names: 'line',
+  coastline: 'line',
+  rivers_lake_centerlines: 'line',
+  // 面 → fill
+  prefectures: 'fill',
+  political_background: 'fill',
+  provinces: 'fill',
+  urban_areas: 'fill',          // awmc 和 ne 都是面
+  lakes: 'fill',
+  admin_0_countries: 'fill',
+  admin_1_states_provinces: 'fill',
+};
+
+// 各类型的默认 paint（全黑色）
+const PAINT_DEFAULTS = {
+  circle: { 'circle-color': '#000', 'circle-radius': 4 },
+  line:  { 'line-color': '#000', 'line-width': 1.5 },
+  fill:  { 'fill-color': '#000', 'fill-opacity': 0.3, 'fill-outline-color': '#000' },
+};
+
+// ============================================
+// 状态
+// ============================================
+
+const layerState = {
+  categories: { ne: [], world: [], china: [], user: [] },
+  checked: new Set(),      // Set of "source:category" 字符串
+  chinaYear: 750,
+  worldYear: 117,
+  mapReady: false,
+};
+
+let mapInstance = null;
+
+// ============================================
+// tile:// 协议拦截（阶段2，不变）
+// ============================================
+
 maplibregl.addProtocol('tile', async (params, abortController) => {
-  // params.url 形如 "tile://6/10/23" 或 "tile://6/10/23.jpg" 等
-  // 解析出 z/x/y
   const clean = params.url.replace('tile://', '').replace(/\.jpg$|.png$/, '');
   const parts = clean.split('/');
   if (parts.length < 3) {
@@ -25,7 +80,6 @@ maplibregl.addProtocol('tile', async (params, abortController) => {
   let bytes;
   try {
     const arr = await invoke('get_tile', { z, x, y });
-    // invoke 返回 Vec<u8>，在 JS 端是普通数组（数字 0-255）
     if (!arr || arr.length === 0) {
       console.warn('[map] Rust 返回空瓦片 z=' + z + ' x=' + x + ' y=' + y);
       throw new Error('empty tile');
@@ -36,11 +90,12 @@ maplibregl.addProtocol('tile', async (params, abortController) => {
     throw e;
   }
   console.log('[map] 瓦片返回 ' + bytes.length + ' 字节 z=' + z + ' x=' + x + ' y=' + y);
-  // MapLibre addProtocol 期望返回 { data: ArrayBuffer }
   return { data: bytes.buffer };
 });
 
-// ---- 状态/错误提示 ----
+// ============================================
+// 状态/错误提示
+// ============================================
 
 function showStatus(msg) {
   var box = document.getElementById('status-box');
@@ -67,9 +122,9 @@ function hideOverlay() {
   }
 }
 
-// ---- 地图 ----
-
-let mapInstance = null;
+// ============================================
+// 地图初始化
+// ============================================
 
 function buildMapStyle() {
   return {
@@ -77,7 +132,6 @@ function buildMapStyle() {
     sources: {
       'tiles': {
         type: 'raster',
-        // 走 tile:// 协议，被 addProtocol 拦截
         tiles: ['tile://{z}/{x}/{y}'],
         tileSize: 256,
         attribution: 'ArcGIS World Shaded Relief'
@@ -104,13 +158,13 @@ function initMap() {
     });
 
     mapInstance.on('load', function() {
-      showStatus('地图加载完成（瓦片走 tile:// + Rust 缓存）');
+      layerState.mapReady = true;
+      showStatus('地图加载完成');
       setTimeout(hideOverlay, 1000);
     });
 
     mapInstance.on('error', function(e) {
       var msg = e.error ? e.error.message : JSON.stringify(e);
-      // 单张瓦片失败 MapLibre 也会触发 error，降级提示不打断
       showError('地图错误: ' + msg);
     });
   } catch (e) {
@@ -118,10 +172,11 @@ function initMap() {
   }
 }
 
-// ---- 图源切换 ----
+// ============================================
+// 图源切换（阶段2，不变）
+// ============================================
 
 async function switchSource() {
-  // 先取当前值填到输入框
   let current = '';
   try {
     current = await invoke('get_tile_source');
@@ -132,7 +187,7 @@ async function switchSource() {
     '输入新图源 URL 模板（支持 {z}/{x}/{y} 或 {z}/{y}/{x} 占位符）',
     current
   );
-  if (input === null) return; // 取消
+  if (input === null) return;
   if (input.trim() === '') {
     showError('图源 URL 不能为空');
     return;
@@ -140,7 +195,6 @@ async function switchSource() {
   try {
     await invoke('set_tile_source', { url: input.trim() });
     showStatus('图源已切换，重载地图...');
-    // 重载：销毁重建，强制 MapLibre 用新协议重新请求
     if (mapInstance) {
       mapInstance.remove();
     }
@@ -150,7 +204,290 @@ async function switchSource() {
   }
 }
 
-// 绑定菜单按钮
+// ============================================
+// 阶段5：图层管理
+// ============================================
+
+/**
+ * 加载图层分类清单
+ * invoke('get_layer_categories') → { china: [...], world: [...], user: [] }
+ */
+async function loadLayerCategories() {
+  try {
+    console.log('[map] 正在加载图层分类...');
+    const result = await invoke('get_layer_categories');
+    layerState.categories = result;
+    console.log('[map] 图层分类加载完成:', result);
+    renderLayerPanel();
+  } catch (e) {
+    console.error('[map] 加载图层分类失败:', e);
+    showError('加载图层列表失败: ' + (e.message || e));
+  }
+}
+
+/** 渲染板块的图层复选框 */
+function renderLayerPanel() {
+  renderLayers('ne-layers', layerState.categories.ne);
+  renderLayers('world-layers', layerState.categories.world);
+  renderLayers('china-layers', layerState.categories.china);
+}
+
+/** 渲染单个板块的图层列表（两列复选框） */
+function renderLayers(containerId, layers) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (!layers || layers.length === 0) return;
+
+  layers.forEach(function(layer) {
+    const layerId = layer.source + ':' + layer.id;
+    const div = document.createElement('div');
+    div.className = 'layer-item';
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.id = 'chk-' + layerId;
+    checkbox.checked = layerState.checked.has(layerId);
+    checkbox.addEventListener('change', function() {
+      toggleLayer(layer, checkbox.checked);
+    });
+
+    const label = document.createElement('label');
+    label.htmlFor = 'chk-' + layerId;
+    label.textContent = layer.label;
+    label.title = layer.label;
+
+    div.appendChild(checkbox);
+    div.appendChild(label);
+    container.appendChild(div);
+  });
+}
+
+/**
+ * 查找图层归属的板块
+ * @returns {{ info: object, board: string } | null}
+ */
+function findLayerInfo(source, category) {
+  for (const board of ['ne', 'world', 'china', 'user']) {
+    const layers = layerState.categories[board];
+    const found = layers.find(function(l) {
+      return l.source === source && l.id === category;
+    });
+    if (found) return { info: found, board: board };
+  }
+  return null;
+}
+
+/** 获取板块对应的年份 */
+function getPeriod(board) {
+  if (board === 'china') return layerState.chinaYear;
+  if (board === 'world') return layerState.worldYear;
+  return null;
+}
+
+/**
+ * 勾选/取消勾选图层
+ * 勾选 → invoke('get_layer_features') → map.addSource + addLayer
+ * 取消 → map.removeLayer + removeSource
+ */
+async function toggleLayer(layer, isChecked) {
+  const layerId = layer.source + ':' + layer.id;
+
+  if (isChecked) {
+    // 勾选：加载并叠加到地图
+    if (!layerState.mapReady) {
+      showError('地图尚未加载完成，请稍后再试');
+      syncCheckboxUI(layerId, false);
+      return;
+    }
+
+    const lookup = findLayerInfo(layer.source, layer.id);
+    const period = (lookup && layer.filtered) ? getPeriod(lookup.board) : null;
+
+    try {
+      await addMapLayer(layerId, layer.source, layer.id, period);
+      layerState.checked.add(layerId);
+      console.log('[map] 图层已添加:', layerId, 'period:', period);
+    } catch (e) {
+      console.error('[map] 添加图层失败:', layerId, e);
+      syncCheckboxUI(layerId, false);
+    }
+  } else {
+    // 取消勾选：从地图移除
+    removeMapLayer(layerId);
+    layerState.checked.delete(layerId);
+    console.log('[map] 图层已移除:', layerId);
+  }
+}
+
+/** 同步复选框 UI（失败时回退状态） */
+function syncCheckboxUI(layerId, checked) {
+  const cb = document.getElementById('chk-' + layerId);
+  if (cb) cb.checked = checked;
+}
+
+/**
+ * 向地图添加图层
+ * 1. invoke get_layer_features → GeoJSON 字符串
+ * 2. JSON.parse → FeatureCollection
+ * 3. map.addSource + addLayer
+ */
+async function addMapLayer(layerId, source, category, period) {
+  console.log('[map] 正在加载图层数据:', layerId, 'period:', period);
+
+  const geojsonStr = await invoke('get_layer_features', {
+    source: source,
+    category: category,
+    period: period,
+  });
+
+  let geojson;
+  try {
+    geojson = JSON.parse(geojsonStr);
+  } catch (e) {
+    throw new Error('GeoJSON 解析失败: ' + (e.message || e));
+  }
+
+  const layerType = LAYER_TYPE_MAP[category];
+  if (!layerType) {
+    throw new Error('未知的图层类型: ' + category);
+  }
+
+  mapInstance.addSource(layerId, { type: 'geojson', data: geojson });
+  mapInstance.addLayer({
+    id: layerId,
+    type: layerType,
+    source: layerId,
+    paint: PAINT_DEFAULTS[layerType],
+  });
+}
+
+/** 从地图移除图层（安全操作，不存在则跳过） */
+function removeMapLayer(layerId) {
+  try {
+    if (mapInstance.getLayer(layerId)) {
+      mapInstance.removeLayer(layerId);
+    }
+    if (mapInstance.getSource(layerId)) {
+      mapInstance.removeSource(layerId);
+    }
+  } catch (e) {
+    console.error('[map] 移除图层异常:', layerId, e);
+  }
+}
+
+/**
+ * 刷新某板块所有已勾选的 filtered 图层
+ * 用户改年份时触发：先 remove 再 add（新 period）
+ */
+async function refreshFilteredLayers(board) {
+  const year = getPeriod(board);
+  console.log('[map] 刷新板块', board, '年份:', year);
+
+  // 收集需要刷新的图层（不能边迭代边修改 Set）
+  const toRefresh = [];
+  for (const layerId of layerState.checked) {
+    const parts = layerId.split(':');
+    const source = parts[0];
+    const category = parts[1];
+    const lookup = findLayerInfo(source, category);
+    if (lookup && lookup.board === board && lookup.info.filtered) {
+      toRefresh.push(layerId);
+    }
+  }
+
+  for (const layerId of toRefresh) {
+    const parts = layerId.split(':');
+    const source = parts[0];
+    const category = parts[1];
+    removeMapLayer(layerId);
+    try {
+      await addMapLayer(layerId, source, category, year);
+      console.log('[map] 图层已刷新:', layerId);
+    } catch (e) {
+      console.error('[map] 刷新图层失败:', layerId, e);
+    }
+  }
+}
+
+// ============================================
+// 时期选择器交互
+// ============================================
+
+function bindPeriodSelectors() {
+  const chinaYearInput = document.getElementById('china-year');
+  const chinaDynastySelect = document.getElementById('china-dynasty');
+  const worldYearInput = document.getElementById('world-year');
+  const worldEraSelect = document.getElementById('world-era');
+
+  // 中国：选朝代 → 自动填代表年份
+  chinaDynastySelect.addEventListener('change', function() {
+    const val = this.value;
+    if (val !== '') {
+      chinaYearInput.value = val;
+      layerState.chinaYear = parseInt(val, 10);
+      console.log('[map] 中国朝代切换:', this.options[this.selectedIndex].text, '年份:', layerState.chinaYear);
+      refreshFilteredLayers('china');
+    }
+  });
+
+  // 中国：手动改年份 → 清空朝代下拉（回到占位项）
+  chinaYearInput.addEventListener('input', function() {
+    layerState.chinaYear = parseInt(this.value, 10) || 0;
+    chinaDynastySelect.value = '';
+    console.log('[map] 中国年份手动修改:', layerState.chinaYear);
+    refreshFilteredLayers('china');
+  });
+
+  // 世界：选时期 → 自动填代表年份
+  worldEraSelect.addEventListener('change', function() {
+    const val = this.value;
+    if (val !== '') {
+      worldYearInput.value = val;
+      layerState.worldYear = parseInt(val, 10);
+      console.log('[map] 世界时期切换:', this.options[this.selectedIndex].text, '年份:', layerState.worldYear);
+      refreshFilteredLayers('world');
+    }
+  });
+
+  // 世界：手动改年份 → 清空时期下拉（回到占位项）
+  worldYearInput.addEventListener('input', function() {
+    layerState.worldYear = parseInt(this.value, 10) || 0;
+    worldEraSelect.value = '';
+    console.log('[map] 世界年份手动修改:', layerState.worldYear);
+    refreshFilteredLayers('world');
+  });
+}
+
+// ============================================
+// 折叠面板交互
+// ============================================
+
+function bindSectionToggles() {
+  const headers = document.querySelectorAll('.section-header');
+  headers.forEach(function(header) {
+    header.addEventListener('click', function() {
+      const section = this.closest('.panel-section');
+      const body = section.querySelector('.section-body');
+      const icon = this.querySelector('.section-icon');
+      const isExpanded = body.style.display !== 'none';
+
+      if (isExpanded) {
+        body.style.display = 'none';
+        icon.textContent = '▶';
+      } else {
+        body.style.display = '';
+        icon.textContent = '▼';
+      }
+    });
+  });
+}
+
+// ============================================
+// 菜单绑定
+// ============================================
+
 function bindMenu() {
   const btn = document.getElementById('btn-switch-source');
   if (btn) {
@@ -160,7 +497,10 @@ function bindMenu() {
   }
 }
 
+// ============================================
 // 主入口
+// ============================================
+
 (function main() {
   showStatus('正在初始化...');
 
@@ -172,8 +512,11 @@ function bindMenu() {
     showError('Tauri invoke 不可用，检查 tauri.conf.json withGlobalTauri');
     return;
   }
+
   showStatus('MapLibre + Tauri 就绪，正在加载地图...');
   bindMenu();
+  bindPeriodSelectors();
+  bindSectionToggles();
   initMap();
+  loadLayerCategories();
 })();
-

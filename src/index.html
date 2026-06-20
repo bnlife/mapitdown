@@ -11,10 +11,86 @@
         <button id="btn-switch-source">切换图源</button>
         <span class="menu-hint">当前图源在 Rust config.json，点此修改</span>
     </div>
+    <div id="main-content">
+        <div id="layer-panel">
+            <!-- Natural Earth 板块 -->
+            <div class="panel-section" data-section="ne">
+                <div class="section-header">
+                    <span class="section-icon">▼</span>
+                    <span class="section-title">Natural Earth</span>
+                </div>
+                <div class="section-body">
+                    <div class="layer-grid" id="ne-layers"></div>
+                </div>
+            </div>
+            <!-- 世界地理数据板块 -->
+            <div class="panel-section" data-section="world">
+                <div class="section-header">
+                    <span class="section-icon">▼</span>
+                    <span class="section-title">世界地理数据</span>
+                </div>
+                <div class="section-body">
+                    <div class="period-row">
+                        <label>年份</label>
+                        <input type="number" id="world-year" value="117">
+                        <label>时期</label>
+                        <select id="world-era">
+                            <option value="">选择时期</option>
+                            <option value="-650">古风</option>
+                            <option value="-400">古典</option>
+                            <option value="-150">希腊化</option>
+                            <option value="117" selected>罗马</option>
+                            <option value="500">晚期古代</option>
+                        </select>
+                    </div>
+                    <div class="layer-grid" id="world-layers"></div>
+                </div>
+            </div>
+            <!-- 中国地理数据板块 -->
+            <div class="panel-section" data-section="china">
+                <div class="section-header">
+                    <span class="section-icon">▼</span>
+                    <span class="section-title">中国地理数据</span>
+                </div>
+                <div class="section-body">
+                    <div class="period-row">
+                        <label>年份</label>
+                        <input type="number" id="china-year" value="750">
+                        <label>朝代</label>
+                        <select id="china-dynasty">
+                            <option value="">选择朝代</option>
+                            <option value="-210">秦</option>
+                            <option value="100">汉</option>
+                            <option value="250">三国</option>
+                            <option value="350">晋</option>
+                            <option value="500">南北朝</option>
+                            <option value="600">隋</option>
+                            <option value="750" selected>唐</option>
+                            <option value="1100">宋</option>
+                            <option value="1300">元</option>
+                            <option value="1500">明</option>
+                            <option value="1800">清</option>
+                        </select>
+                    </div>
+                    <div class="layer-grid" id="china-layers"></div>
+                </div>
+            </div>
+            <!-- 用户地图数据板块 -->
+            <div class="panel-section" data-section="user">
+                <div class="section-header">
+                    <span class="section-icon">▶</span>
+                    <span class="section-title">用户地图数据</span>
+                </div>
+                <div class="section-body" style="display: none;">
+                    <p class="placeholder-text">暂未实现</p>
+                </div>
+            </div>
+        </div>
+        <div id="map"></div>
+    </div>
     <div id="status-overlay">
         <div id="status-box" class="status-info">正在加载地图...</div>
     </div>
-    <div id="map"></div>
     <script src="maplibre-gl.js"></script>
     <script src="map.js"></script>
 </body>

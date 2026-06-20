@@ -286,8 +286,13 @@ impl DataSource for NeSource {
                 }
             }
             crate::geom::NeResolution::M110 => {
-                // 110m 暂不实现
-                return Err("110m 在线下载暂未实现".to_string());
+                if self.has_local_file(category, 50) {
+                    50
+                } else if self.has_local_file(category, 10) {
+                    10
+                } else {
+                    return Err("110m 在线下载暂未实现".to_string());
+                }
             }
         };
 
