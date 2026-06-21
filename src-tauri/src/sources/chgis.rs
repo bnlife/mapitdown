@@ -68,6 +68,7 @@ pub fn parse_chgis_shapefile(
             geometry,
             properties,
             kind,
+            id: None,
         });
     }
 

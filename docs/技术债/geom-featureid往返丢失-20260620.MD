@@ -4,7 +4,7 @@
 |------|----|
 | **编号** | TD-2（永不复用） |
 | **类别** | geom |
-| **状态** | 未处理 |
+| **状态** | 已处理 @待提交 |
 | **创建日期** | 2026-06-20 |
 | **预计处理阶段** | 阶段4（接入数据源时按需；若无源需要，永不处理） |
 | **来源** | 第三方体检报告 docs/2026-06-20_Kimiv2.7对geom.rs的体检.md 第 4 条 |
@@ -49,8 +49,17 @@ let mut gf = geojson::Feature {
 
 ## 还债检查清单（处理时对照）
 
-- [ ] 确认有数据源真的需要顶层 id（否则直接标 `已放弃`）
-- [ ] models.rs Feature 加 id 字段
-- [ ] geom.rs 双向翻译补 id 处理
-- [ ] 补往返测试
-- [ ] 更新看板 `readme+清单.MD` 该行状态
+- [x] 确认有数据源真的需要顶层 id（否则直接标 `已放弃`）—— 4数据源当前不需要，但画图功能+将来QGIS导出GeoJSON会带顶层id，决定预防性修复
+- [x] models.rs Feature 加 id 字段（Option<serde_json::Value>）
+- [x] geom.rs 双向翻译补 id 处理（geojson_id_to_value / value_to_geojson_id 转换函数 + 正反向调用）
+- [x] 补往返测试（feature_id_roundtrip_with_id + feature_id_roundtrip_without_id）
+- [x] 更新看板 `readme+清单.MD` 该行状态
+
+## 实际改法（2026-06-21 还债）
+
+- models.rs：Feature 加 `pub id: Option<serde_json::Value>`；Feature::normal() 补 id: None
+- geom.rs：新增 `geojson_id_to_value` 和 `value_to_geojson_id` 两个转换函数（处理 String/Number/None 三种情况）；`geojson_feature_to_feature` 读 gf.id 存入；`feature_to_geojson_feature` 写回 f.id；测试辅助函数 feature_with_props 补 id: None
+- natural_earth.rs / chgis.rs：Feature 构造点补 id: None
+- geom.rs 测试：新增 feature_id_roundtrip_with_id（字符串id往返）+ feature_id_roundtrip_without_id（无id往返）
+- 70 单元测试全绿（原68 + 新增2）
+- 注：bbox 字段未加（详情原计划含bbox，但bbox在GeoJSON里也是可选且无数据源依赖，暂不处理，如将来需要再单独登记）

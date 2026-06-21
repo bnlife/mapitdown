@@ -15,6 +15,7 @@
 
 use crate::models::{Coord, Feature, FeatureKind, Geometry, LineString, Polygon};
 use geojson::{Geometry as GeoJsonGeometry, Value as GeoJsonValue};
+use geojson::feature::Id as GeoJsonId;
 
 // ============================================================================
 // §1 坐标换算
@@ -384,6 +385,24 @@ fn parse_polygon(rings: &[Vec<Vec<f64>>]) -> Result<Polygon, String> {
     })
 }
 
+/// geojson::Id → Option<serde_json::Value>
+fn geojson_id_to_value(id: Option<GeoJsonId>) -> Option<serde_json::Value> {
+    match id {
+        Some(GeoJsonId::String(s)) => Some(serde_json::Value::String(s)),
+        Some(GeoJsonId::Number(n)) => Some(serde_json::Value::Number(n)),
+        None => None,
+    }
+}
+
+/// Option<serde_json::Value> → Option<geojson::Id>
+fn value_to_geojson_id(val: Option<serde_json::Value>) -> Option<GeoJsonId> {
+    match val {
+        Some(serde_json::Value::String(s)) => Some(GeoJsonId::String(s)),
+        Some(serde_json::Value::Number(n)) => Some(GeoJsonId::Number(n)),
+        _ => None,
+    }
+}
+
 /// 把一个 geojson::Feature 翻译成本项目的 Feature。
 /// kind 默认 Normal（Territory 由数据源按 D4 规则额外打标记）。
 pub fn geojson_feature_to_feature(
@@ -403,6 +422,7 @@ pub fn geojson_feature_to_feature(
         geometry,
         properties,
         kind: FeatureKind::Normal,
+        id: geojson_id_to_value(gf.id.clone()),
     })
 }
 
@@ -458,7 +478,7 @@ pub fn feature_to_geojson_feature(f: &Feature) -> geojson::Feature {
     let mut gf = geojson::Feature {
         bbox: None,
         geometry: Some(geometry_to_geojson_geom(&f.geometry)),
-        id: None,
+        id: value_to_geojson_id(f.id.clone()),
         properties: None,
         foreign_members: None,
     };
@@ -708,6 +728,7 @@ mod tests {
             geometry: Geometry::Point([0.0, 0.0]),
             properties: serde_json::Value::Object(props),
             kind: FeatureKind::Normal,
+            id: None,
         }
     }
 
@@ -914,5 +935,52 @@ mod tests {
         // 跨日期线（170 → -170，差 340 > 180）→ true
         let crossing: LineString = vec![[170.0, 0.0], [-170.0, 0.0]];
         assert!(crosses_date_line(&crossing));
+    }
+
+    // ---- TD-2 Feature.id 往返测试 ----
+
+    #[test]
+    fn feature_id_roundtrip_with_id() {
+        use serde_json::json;
+
+        // 构造一个带顶层 id 的 geojson::Feature
+        let gf: geojson::Feature = serde_json::from_str(
+            r#"{
+              "type": "Feature",
+              "id": "f001",
+              "geometry": {"type": "Point", "coordinates": [1.0, 2.0]},
+              "properties": {"name": "test"}
+            }"#,
+        )
+        .unwrap();
+
+        // 正向翻译：id 应保留
+        let feature = geojson_feature_to_feature(&gf).unwrap();
+        assert_eq!(feature.id, Some(json!("f001")));
+
+        // 反向翻译：id 应写回
+        let gf2 = feature_to_geojson_feature(&feature);
+        assert_eq!(gf2.id, Some(GeoJsonId::String("f001".to_string())));
+    }
+
+    #[test]
+    fn feature_id_roundtrip_without_id() {
+        // 构造一个无 id 的 geojson::Feature
+        let gf: geojson::Feature = serde_json::from_str(
+            r#"{
+              "type": "Feature",
+              "geometry": {"type": "Point", "coordinates": [1.0, 2.0]},
+              "properties": null
+            }"#,
+        )
+        .unwrap();
+
+        // 正向翻译：id 应为 None
+        let feature = geojson_feature_to_feature(&gf).unwrap();
+        assert_eq!(feature.id, None);
+
+        // 反向翻译：id 应仍为 None
+        let gf2 = feature_to_geojson_feature(&feature);
+        assert_eq!(gf2.id, None);
     }
 }

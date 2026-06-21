@@ -62,6 +62,7 @@ pub struct Feature {
     pub geometry: Geometry,
     pub properties: serde_json::Value,
     pub kind: FeatureKind,
+    pub id: Option<serde_json::Value>,
 }
 
 impl Feature {
@@ -71,6 +72,7 @@ impl Feature {
             geometry,
             properties: serde_json::Value::Null,
             kind: FeatureKind::Normal,
+            id: None,
         }
     }
 }

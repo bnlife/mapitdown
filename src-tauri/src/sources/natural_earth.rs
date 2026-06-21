@@ -33,6 +33,7 @@ pub fn parse_ne_shapefile(path: &str, kind: FeatureKind) -> Result<Vec<Feature>,
             geometry,
             properties,
             kind,
+            id: None,
         });
     }
 
