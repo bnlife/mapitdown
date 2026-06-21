@@ -65,3 +65,49 @@ fn top_level_id_preserved() {
     // 第三个：无id
     assert_eq!(features[2].id, None, "无id应为None");
 }
+
+/// TD-15 C8 集成测试：带 _feature_kind 标记的 GeoJSON 解析后 kind 正确还原。
+/// 覆盖 parse_user_geojson 全链路：geojson_feature_to_feature 读 _feature_kind → D4 规则。
+///
+/// 样本 4 个要素：
+///   [0] Polygon + _feature_kind=Territory → Territory（_feature_kind 与 D4 一致）
+///   [1] Point   + _feature_kind=Normal   → Normal（Point 不受 D4 影响，_feature_kind 生效）
+///   [2] Point   + 无标记                 → Normal（默认值）
+///   [3] Polygon + _feature_kind=Normal   → Normal（D4 不覆盖已明确指定的 _feature_kind）
+#[test]
+fn feature_kind_preserved_on_load() {
+    let path = fixtures_dir().join("user_with_feature_kind_sample.geojson");
+    let features = parse_user_geojson(path.to_str().unwrap()).unwrap();
+    assert_eq!(features.len(), 4, "样本应有 4 个要素");
+
+    // [0] Polygon + _feature_kind=Territory → Territory
+    // geojson_feature_to_feature 读 _feature_kind=Territory 设 kind=Territory，
+    // D4 再设 Polygon→Territory，两者一致，最终 Territory。
+    assert_eq!(
+        features[0].kind, FeatureKind::Territory,
+        "Polygon + _feature_kind=Territory 应为 Territory"
+    );
+
+    // [1] Point + _feature_kind=Normal → Normal
+    // geojson_feature_to_feature 读 _feature_kind=Normal 设 kind=Normal，
+    // D4 只处理 Polygon/MultiPolygon，Point 不受影响，_feature_kind 值保留。
+    assert_eq!(
+        features[1].kind, FeatureKind::Normal,
+        "Point + _feature_kind=Normal 应为 Normal（_feature_kind 保真）"
+    );
+
+    // [2] Point + 无标记 → Normal
+    // geojson_feature_to_feature 无 _feature_kind → 默认 Normal，D4 不处理 Point。
+    assert_eq!(
+        features[2].kind, FeatureKind::Normal,
+        "无 _feature_kind 的 Point 应默认 Normal"
+    );
+
+    // [3] Polygon + _feature_kind=Normal → Normal（D4 不覆盖已明确指定的 _feature_kind）
+    // geojson_feature_to_feature 读 _feature_kind=Normal 设 kind=Normal，
+    // D4 检测到 _feature_kind 存在，跳过覆盖，保留用户指定的 Normal。
+    assert_eq!(
+        features[3].kind, FeatureKind::Normal,
+        "Polygon + _feature_kind=Normal 应保持 Normal（D4 不覆盖已指定的 _feature_kind）"
+    );
+}

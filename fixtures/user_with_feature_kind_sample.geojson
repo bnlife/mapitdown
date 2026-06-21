@@ -1,0 +1,48 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "罗马帝国",
+        "_feature_kind": "Territory"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[10,40],[15,40],[15,45],[10,45],[10,40]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "雅典",
+        "_feature_kind": "Normal"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [23.7, 38.0]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "无标记点"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [20, 35]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "高卢",
+        "_feature_kind": "Normal"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0,43],[5,43],[5,48],[0,48],[0,43]]]
+      }
+    }
+  ]
+}
