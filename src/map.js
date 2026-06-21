@@ -11,6 +11,7 @@ import { initBboxInteraction, recalcBboxFromOverlay } from './map-bbox.js';
 import { initInfoOverlay, updateBboxInfo } from './map-info.js';
 import { initToolbar, initAnnotateInteraction, initMeasureDistInteraction, initMeasureAreaInteraction, initMeasureCircleInteraction, loadAnnotationsOnStart } from './map-toolbar.js';
 import { loadLayerCategories, bindPeriodSelectors, bindSectionToggles, bindUserLayerControls, layerState } from './map-layers.js';
+import { initMinimap } from './map-minimap.js';
 
 const { invoke } = window.__TAURI__.core;
 
@@ -222,6 +223,7 @@ function initMap() {
       initMeasureAreaInteraction();
       initMeasureCircleInteraction();
       loadAnnotationsOnStart();
+      initMinimap();
 
       state.mapInstance.on('moveend', function() {
         if (state.currentBbox !== null) {

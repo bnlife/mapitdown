@@ -204,37 +204,63 @@ html, body {
 /* ---- 右侧工具栏 ---- */
 
 #toolbar {
-    width: 48px;
+    width: 40px;
     flex-shrink: 0;
     background: #fff;
-    border-left: 1px solid #e0e0e0;
+    border-left: 1px solid #e8e8e8;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding-top: 8px;
-    gap: 4px;
+    padding: 8px 2px;
+    gap: 3px;
 }
 
 .tool-btn {
-    width: 48px;
-    height: 48px;
+    width: 36px;
+    height: 36px;
     border: none;
     background: transparent;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 0;
-    color: #555;
+    border-radius: 7px;
+    color: #5f6368;
+    transition: background 0.15s ease, color 0.15s ease;
 }
 
 .tool-btn:hover {
-    background: #f0f0f0;
+    background: #f1f3f4;
+    color: #1f1f1f;
 }
 
 .tool-btn.active {
     background: #e8f0fe;
     color: #1a73e8;
+}
+
+.tool-btn.active:hover {
+    background: #dce7fc;
+}
+
+/* 清空标注按钮：与工具按钮同款尺寸/圆角，但更弱化的描边色 */
+.clear-btn {
+    width: 36px;
+    height: 36px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 7px;
+    color: #9aa0a6;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.clear-btn:hover {
+    background: #fce8e6;
+    color: #d93025;
 }
 
 /* 框选覆盖层 */
@@ -264,28 +290,120 @@ html, body {
     pointer-events: none;
 }
 
-/* ---- 画布信息层（左下角） ---- */
+/* ---- 画布信息层（左下角：坐标条 + 比例尺，上下堆叠，各自独立不整合） ---- */
 
-#info-overlay {
+/* 左下角堆叠容器：紧贴左下角、间距小、整体低调，避免抢夺画布视觉焦点。
+   坐标条和比例尺是两个独立块，各自有自己的背景边框（不合并）。 */
+#info-stack {
     position: absolute;
-    bottom: 40px;
-    left: 12px;
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid #e0e0e0;
-    border-radius: 3px;
-    padding: 6px 10px;
+    bottom: 8px;
+    left: 8px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    pointer-events: none;
+}
+
+/* 深色玻璃底：坐标条与比例尺共用同一套视觉。
+   直角、无阴影；透明度下调让其退到地图之后，不抢视觉焦点。 */
+#info-overlay,
+.scale-bar-control {
+    background: rgba(30, 30, 30, 0.6);
+    -webkit-backdrop-filter: blur(8px) saturate(140%);
+    backdrop-filter: blur(8px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 0;
+    color: #f1f3f4;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
     font-size: 11px;
-    color: #333;
-    line-height: 1.6;
-    z-index: 100;
-    pointer-events: none;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+}
+
+#info-overlay {
+    padding: 4px 8px;
 }
 
 .info-line {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+}
+
+/* 比例尺：经典测绘 bar scale（├──────┤），坐标条下方独立一块。
+   监听 moveend，缩放/平移结束后才更新宽度，过程中不抖动。 */
+.scale-bar-control {
+    padding: 3px 7px 4px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.scale-bar-control .scale-label {
+    line-height: 1.3;
+    margin-bottom: 2px;
+}
+
+/* bar 本体：两段短竖线 + 中间一横线，纯 CSS 拼出 ├──┤ */
+.scale-bar-control .scale-bar {
+    display: flex;
+    align-items: stretch;
+    height: 7px;
+}
+
+.scale-bar-control .scale-bar::before,
+.scale-bar-control .scale-bar::after {
+    content: '';
+    width: 2px;
+    background: #f1f3f4;
+}
+
+.scale-bar-control .scale-bar > span {
+    display: block;
+    height: 2px;
+    align-self: center;
+    background: #f1f3f4;
+    flex: 0 0 auto;
+}
+
+/* ---- 画中画小地图（右下角）：静态 SVG 全球底图 + DOM 蓝色选框 ---- */
+
+#minimap-container {
+    position: absolute;
+    bottom: 16px;
+    right: 16px;
+    width: 270px;
+    height: 135px;           /* 2:1 宽高比，对应等距矩形投影 */
+    border-radius: 4px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    z-index: 200;
+    cursor: pointer;
+}
+
+#minimap {
+    width: 100%;
+    height: 100%;
+    pointer-events: none;    /* SVG 不拦点击，点击交给 container */
+}
+
+#minimap svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* 蓝色视口选框：跟随主画布视口实时变化，尺寸按比例缩放 */
+#minimap-box {
+    position: absolute;
+    background: rgba(59, 130, 246, 0.25);
+    border: 1.5px solid rgba(59, 130, 246, 0.9);
+    pointer-events: none;    /* 不拦点击 */
+    box-sizing: border-box;
+    transition: width 0.1s ease, height 0.1s ease, left 0.1s ease, top 0.1s ease;
 }
 
 /* ---- 测量标签（DOM 绝对定位） ---- */
