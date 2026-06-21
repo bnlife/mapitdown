@@ -1,3 +1,5 @@
+import * as logger from './logger.js';
+
 // 图层渲染模块
 
 import { state, BboxState, transition, showError, showStatus } from './map.js';
@@ -66,13 +68,13 @@ export const layerState = {
  */
 export async function loadLayerCategories() {
   try {
-    console.log('[map] 正在加载图层分类...');
+    logger.info('[map] 正在加载图层分类...');
     const result = await invoke('get_layer_categories');
     layerState.categories = result;
-    console.log('[map] 图层分类加载完成:', result);
+    logger.info('[map] 图层分类加载完成:', result);
     renderLayerPanel();
   } catch (e) {
-    console.error('[map] 加载图层分类失败:', e);
+    logger.error('[map] 加载图层分类失败:', e);
     showError('加载图层列表失败: ' + (e.message || e));
   }
 }
@@ -155,7 +157,7 @@ async function toggleLayer(layer, isChecked) {
       return;
     }
     if (state.bboxState === BboxState.LOADING) {
-      console.warn('[state] LOADING中，拒绝勾选:', layerId);
+      logger.warn('[state] LOADING中，拒绝勾选:', layerId);
       syncCheckboxUI(layerId, false);
       return;
     }
@@ -164,13 +166,13 @@ async function toggleLayer(layer, isChecked) {
     if (layer.source === 'user') {
       const cachedGeoJson = layerState.userGeoJsonCache.get(layerId);
       if (!cachedGeoJson) {
-        console.error('[map] 用户图层缓存不存在:', layerId);
+        logger.error('[map] 用户图层缓存不存在:', layerId);
         syncCheckboxUI(layerId, false);
         return;
       }
       addUserMapLayer(layerId, cachedGeoJson);
       layerState.checked.add(layerId);
-      console.log('[map] 用户图层已添加:', layerId);
+      logger.info('[map] 用户图层已添加:', layerId);
       return;
     }
 
@@ -181,16 +183,16 @@ async function toggleLayer(layer, isChecked) {
     try {
       await addMapLayer(layerId, layer.source, layer.id, period, effectiveBbox);
       layerState.checked.add(layerId);
-      console.log('[map] 图层已添加:', layerId, 'period:', period);
+      logger.info('[map] 图层已添加:', layerId, 'period:', period);
     } catch (e) {
-      console.error('[map] 添加图层失败:', layerId, e);
+      logger.error('[map] 添加图层失败:', layerId, e);
       syncCheckboxUI(layerId, false);
     }
   } else {
     // 取消勾选：从地图移除
     removeMapLayer(layerId);
     layerState.checked.delete(layerId);
-    console.log('[map] 图层已移除:', layerId);
+    logger.info('[map] 图层已移除:', layerId);
   }
 }
 
@@ -235,7 +237,7 @@ export function hideBboxLoading() {
  * 3. map.addSource + addLayer
  */
 async function addMapLayer(layerId, source, category, period, bbox) {
-  console.log('[map] 正在加载图层数据:', layerId, 'period:', period, 'bbox:', bbox);
+  logger.info('[map] 正在加载图层数据:', layerId, 'period:', period, 'bbox:', bbox);
   showBboxLoading();
   try {
     const geojsonStr = await invoke('get_layer_features', {
@@ -293,7 +295,7 @@ function removeMapLayer(layerId) {
       state.mapInstance.removeSource(layerId);
     }
   } catch (e) {
-    console.error('[map] 移除图层异常:', layerId, e);
+    logger.error('[map] 移除图层异常:', layerId, e);
   }
 }
 
@@ -304,7 +306,7 @@ function removeMapLayer(layerId) {
 async function refreshFilteredLayers(board) {
   const year = getPeriod(board);
   const effectiveBbox = state.currentBbox || [-180, -90, 180, 90];
-  console.log('[map] 刷新板块', board, '年份:', year, 'bbox:', effectiveBbox);
+  logger.info('[map] 刷新板块', board, '年份:', year, 'bbox:', effectiveBbox);
 
   // 收集需要刷新的图层（不能边迭代边修改 Set）
   const toRefresh = [];
@@ -325,9 +327,9 @@ async function refreshFilteredLayers(board) {
     removeMapLayer(layerId);
     try {
       await addMapLayer(layerId, source, category, year, effectiveBbox);
-      console.log('[map] 图层已刷新:', layerId);
+      logger.info('[map] 图层已刷新:', layerId);
     } catch (e) {
-      console.error('[map] 刷新图层失败:', layerId, e);
+      logger.error('[map] 刷新图层失败:', layerId, e);
     }
   }
 }
@@ -348,7 +350,7 @@ export function bindPeriodSelectors() {
     if (val !== '') {
       chinaYearInput.value = val;
       layerState.chinaYear = parseInt(val, 10);
-      console.log('[map] 中国朝代切换:', this.options[this.selectedIndex].text, '年份:', layerState.chinaYear);
+      logger.info('[map] 中国朝代切换:', this.options[this.selectedIndex].text, '年份:', layerState.chinaYear);
       refreshFilteredLayers('china');
     }
   });
@@ -357,7 +359,7 @@ export function bindPeriodSelectors() {
   chinaYearInput.addEventListener('input', function() {
     layerState.chinaYear = parseInt(this.value, 10) || 0;
     chinaDynastySelect.value = '';
-    console.log('[map] 中国年份手动修改:', layerState.chinaYear);
+    logger.info('[map] 中国年份手动修改:', layerState.chinaYear);
     refreshFilteredLayers('china');
   });
 
@@ -367,7 +369,7 @@ export function bindPeriodSelectors() {
     if (val !== '') {
       worldYearInput.value = val;
       layerState.worldYear = parseInt(val, 10);
-      console.log('[map] 世界时期切换:', this.options[this.selectedIndex].text, '年份:', layerState.worldYear);
+      logger.info('[map] 世界时期切换:', this.options[this.selectedIndex].text, '年份:', layerState.worldYear);
       refreshFilteredLayers('world');
     }
   });
@@ -376,7 +378,7 @@ export function bindPeriodSelectors() {
   worldYearInput.addEventListener('input', function() {
     layerState.worldYear = parseInt(this.value, 10) || 0;
     worldEraSelect.value = '';
-    console.log('[map] 世界年份手动修改:', layerState.worldYear);
+    logger.info('[map] 世界年份手动修改:', layerState.worldYear);
     refreshFilteredLayers('world');
   });
 }
@@ -430,7 +432,7 @@ export function refreshVisibleCheckedLayers() {
     removeMapLayer(item.layerId);
     addMapLayer(item.layerId, item.source, item.category, year, effectiveBbox)
       .catch(function(e) {
-        console.error('[map] 框选后刷新图层失败:', e);
+        logger.error('[map] 框选后刷新图层失败:', e);
       });
   }
 }
@@ -440,7 +442,7 @@ export function clearAllCheckedLayers() {
   for (var layerId of layerState.checked) {
     removeMapLayer(layerId);
     syncCheckboxUI(layerId, false);
-    console.log('[map] 已清空勾选图层:', layerId);
+    logger.info('[map] 已清空勾选图层:', layerId);
   }
   layerState.checked.clear();
 }
@@ -596,7 +598,7 @@ async function handleUserLayerFileLoad(files) {
     
     // 检查是否已加载（按文件名判重）
     if (layerState.categories.user.some(l => l.id === layerName)) {
-      console.log('[map] 用户图层已存在，跳过:', layerName);
+      logger.info('[map] 用户图层已存在，跳过:', layerName);
       continue;
     }
     
@@ -622,11 +624,11 @@ async function handleUserLayerFileLoad(files) {
       });
       
       successCount++;
-      console.log('[map] 用户图层加载成功:', layerName);
+      logger.info('[map] 用户图层加载成功:', layerName);
     } catch (e) {
       failCount++;
       failedFiles.push(file.name);
-      console.error('[map] 用户图层加载失败:', file.name, e);
+      logger.error('[map] 用户图层加载失败:', file.name, e);
     }
   }
   
@@ -640,7 +642,7 @@ async function handleUserLayerFileLoad(files) {
       : `${failCount}个加载失败：${failedFiles.join(', ')}`;
     alert(msg);
   } else if (successCount > 0) {
-    console.log(`[map] 成功加载${successCount}个用户图层`);
+    logger.info(`[map] 成功加载${successCount}个用户图层`);
   }
 }
 

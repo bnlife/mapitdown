@@ -1,3 +1,5 @@
+import * as logger from './logger.js';
+
 // 框选交互模块
 
 import { state, BboxState, transition } from './map.js';
@@ -115,7 +117,7 @@ export function initBboxInteraction() {
     }
   });
 
-  console.log('[map] 框选交互已初始化');
+  logger.info('[map] 框选交互已初始化');
 }
 
 /** 根据框选区div当前像素位置，重新计算其覆盖的地理bbox */
@@ -136,7 +138,7 @@ export function recalcBboxFromOverlay() {
     Math.max(topLeft.lng, bottomRight.lng),
     Math.max(topLeft.lat, bottomRight.lat)
   ];
-  console.log('[map] 画布移动后重算bbox:', state.currentBbox);
+  logger.info('[map] 画布移动后重算bbox:', state.currentBbox);
 }
 
 function finalizeBbox(mapContainer) {
@@ -160,7 +162,7 @@ function finalizeBbox(mapContainer) {
     Math.max(topLeft.lat, bottomRight.lat)
   ];
 
-  console.log('[map] 框选确定 bbox:', state.currentBbox);
+  logger.info('[map] 框选确定 bbox:', state.currentBbox);
   transition(BboxState.SETTLED, {onEnter: function(){ applyBboxCheckboxState(); onBboxSettled(); }});
   refreshVisibleCheckedLayers();
 }
@@ -175,5 +177,5 @@ function clearBboxSelection() {
   applyBboxCheckboxState();
   clearAllCheckedLayers();
   onBboxCleared();
-  console.log('[map] 框选已清除');
+  logger.info('[map] 框选已清除');
 }

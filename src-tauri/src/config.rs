@@ -45,20 +45,20 @@ fn config_path(data_dir: &PathBuf) -> PathBuf {
 /// 读配置。读不到或解析失败 → 返回默认，并落盘写一份（保证后续稳定）。
 pub fn load_or_init(data_dir: &PathBuf) -> AppConfig {
     let path = config_path(data_dir);
-    println!("[config] 配置路径: {}", path.display());
+    log::debug!("[config] 配置路径: {}", path.display());
 
     match std::fs::read_to_string(&path) {
         Ok(text) => match serde_json::from_str::<AppConfig>(&text) {
             Ok(cfg) => cfg,
             Err(e) => {
-                println!("[config] 解析失败，用默认: {}", e);
+                log::warn!("[config] 解析失败，用默认: {}", e);
                 let def = AppConfig::default();
                 let _ = save(data_dir, &def);
                 def
             }
         },
         Err(_) => {
-            println!("[config] 配置不存在，初始化默认（ArcGIS）");
+            log::info!("[config] 配置不存在，初始化默认（ArcGIS）");
             let def = AppConfig::default();
             let _ = save(data_dir, &def);
             def
@@ -75,6 +75,6 @@ pub fn save(data_dir: &PathBuf, cfg: &AppConfig) -> std::io::Result<()> {
     }
     let text = serde_json::to_string_pretty(cfg).unwrap_or_else(|_| "{}".to_string());
     std::fs::write(&path, text)?;
-    println!("[config] 已保存到 {}: tile_source={}", path.display(), cfg.tile_source);
+    log::info!("[config] 已保存到 {}: tile_source={}", path.display(), cfg.tile_source);
     Ok(())
 }

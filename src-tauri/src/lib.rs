@@ -3,15 +3,16 @@
 // 缓存和配置统一放在 app_data_dir（Windows: AppData\Roaming\com.mapitdown.app\）
 
 mod config;
-mod models;
-mod geom;
+pub mod models;
+pub mod geom;
 mod tile;
-mod sources;
+pub mod sources;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::Manager;
 use tauri::State;
+use tauri_plugin_log::{Target, TargetKind, RotationStrategy, TimezoneStrategy};
 use sources::DataSource;
 use sources::user_source::parse_user_geojson;
 
@@ -138,13 +139,17 @@ fn get_layer_features(
 
     let features: Vec<models::Feature> = match source.as_str() {
         "chgis" => sources::chgis::ChgisSource::new(&data_path)
-            .get_features(&category, &bbox, period)?,
+            .get_features(&category, &bbox, period),
         "mediterranean" => sources::mediterranean::MediterraneanSource::new(&data_path)
-            .get_features(&category, &bbox, period)?,
+            .get_features(&category, &bbox, period),
         "ne" => sources::natural_earth::NeSource::new(&data_path)
-            .get_features(&category, &bbox, period)?,
+            .get_features(&category, &bbox, period),
         _ => return Err(format!("未知数据源: {}", source)),
-    };
+    }
+    .map_err(|e| {
+        log::error!("[lib] get_features 失败: {}", e);
+        e
+    })?;
 
     let geojson_features: Vec<geojson::Feature> = features
         .iter()
@@ -254,7 +259,10 @@ fn save_annotations(content: String, state: State<'_, AppState>) -> Result<(), S
 /// 不做 bbox 过滤，全量返回。文件不存在/格式错误/解析失败都返回 Err。
 #[tauri::command]
 fn load_user_layer(path: String) -> Result<String, String> {
-    let features = parse_user_geojson(&path)?;
+    let features = parse_user_geojson(&path).map_err(|e| {
+        log::error!("[lib] load_user_layer 解析失败: {}", e);
+        e
+    })?;
     let geojson_features: Vec<geojson::Feature> = features
         .iter()
         .map(geom::feature_to_geojson_feature)
@@ -269,6 +277,32 @@ fn load_user_layer(path: String) -> Result<String, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .clear_targets()
+                .targets([
+                    Target::new(TargetKind::Stdout),
+                    Target::new(TargetKind::Folder {
+                        path: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                            .parent()
+                            .unwrap()
+                            .join("cache")
+                            .join("logs"),
+                        file_name: Some("mapitdown".into()),
+                    }),
+                    Target::new(TargetKind::Webview),
+                ])
+                .level(if cfg!(debug_assertions) {
+                    log::LevelFilter::Debug
+                } else {
+                    log::LevelFilter::Info
+                })
+                .level_for("tao", log::LevelFilter::Warn)
+                .max_file_size(5 * 1024 * 1024)
+                .rotation_strategy(RotationStrategy::KeepSome(7))
+                .timezone_strategy(TimezoneStrategy::UseLocal)
+                .build(),
+        )
         .setup(|app| {
             // 获取 app_data_dir，确保存在
             let data_dir = app
@@ -277,11 +311,11 @@ pub fn run() {
                 .expect("无法获取 app_data_dir");
             std::fs::create_dir_all(&data_dir)
                 .expect("无法创建 app_data_dir");
-            println!("[lib] app_data_dir: {}", data_dir.display());
+            log::debug!("[lib] app_data_dir: {}", data_dir.display());
 
             // 加载配置
             let cfg = config::load_or_init(&data_dir);
-            println!("[lib] 当前图源: {}", cfg.tile_source);
+            log::debug!("[lib] 当前图源: {}", cfg.tile_source);
 
             // 存入 managed state
             app.manage(AppState {

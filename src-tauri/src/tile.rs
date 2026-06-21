@@ -23,7 +23,7 @@ pub async fn fetch_tile(
     // ① 先查缓存
     match std::fs::read(&cache_path) {
         Ok(data) => {
-            println!(
+            log::info!(
                 "[tile] 命中缓存 z={} x={} y={} ({} 字节)",
                 z, x, y, data.len()
             );
@@ -34,7 +34,7 @@ pub async fn fetch_tile(
 
     // ② 拉源站
     let url = render_template(source_template, z, x, y);
-    println!(
+    log::info!(
         "[tile] 缓存未命中，拉源站 z={} x={} y={}: {}",
         z, x, y, url
     );
@@ -44,34 +44,34 @@ pub async fn fetch_tile(
             Ok(bytes) => {
                 let data = bytes.to_vec();
                 if data.is_empty() {
-                    println!("[tile] 源站返回空响应 z={} x={} y={}", z, x, y);
+                    log::warn!("[tile] 源站返回空响应 z={} x={} y={}", z, x, y);
                     return vec![];
                 }
                 // 写缓存（失败忽略）
                 if let Err(e) = write_cache(&cache_path, &data) {
-                    println!("[tile] 写缓存失败 z={} x={} y={}: {}", z, x, y, e);
+                    log::error!("[tile] 写缓存失败 z={} x={} y={}: {}", z, x, y, e);
                 }
-                println!(
+                log::info!(
                     "[tile] 源站拉取成功 z={} x={} y={} ({} 字节)",
                     z, x, y, data.len()
                 );
                 return data;
             }
             Err(e) => {
-                println!(
+                log::error!(
                     "[tile] 读响应体失败 z={} x={} y={}: {}",
                     z, x, y, e
                 );
             }
         },
         Ok(resp) => {
-            println!(
+            log::error!(
                 "[tile] 源站返回非 2xx z={} x={} y={}: {}",
                 z, x, y, resp.status()
             );
         }
         Err(e) => {
-            println!(
+            log::error!(
                 "[tile] 源站请求失败 z={} x={} y={}: {}",
                 z, x, y, e
             );
@@ -79,7 +79,7 @@ pub async fn fetch_tile(
     }
 
     // ③ 源站失败且无缓存
-    println!(
+    log::warn!(
         "[tile] 源站失败且无缓存 z={} x={} y={}: 返回空",
         z, x, y
     );

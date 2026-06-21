@@ -93,6 +93,12 @@
 | TD-14 | sources | AI识别架构扩展性：DataSource同步trait+不支持GeometryCollection+硬编码source映射 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-14 | 远期AI功能 |
 | TD-15 | geom | GeoJSON往返与导出参数：时期过滤两套+_feature_kind往返丢失+非Object properties+ExportConfig字段不足 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-15 | 阶段7+重构 |
 | TD-16 | frontend | 地图style无glyphs字体源，symbol layer文字不渲染（测距/测面积已改用DOM标签绕过，未来若需symbol layer显示文字需补glyphs） | 未处理 | — | 阶段8 |
+| TD-17 | geom | "坐标分量不足"校验在文件解析场景不可达（保留为深度防御，不修） | 未处理 | geom-坐标分量不足校验不可达-20260621.MD | 不修 |
+| TD-18 | sources | NE 110m 在线下载未实现，当前回退到 50m/10m | 未处理 | sources-ne110m在线下载未实现-20260621.MD | 阶段4b |
+| TD-19 | model | Layer / ExportConfig 阶段3定义但未使用，#[allow(dead_code)] | 未处理 | model-layer-exportconfig未使用-20260621.MD | 阶段7/8 |
+| TD-20 | test | tile.rs 缓存逻辑无测试（命中/未命中/源站失败回退三路径） | 未处理 | test-tile缓存逻辑无测试-20260621.MD | 阶段性回归/发布前 |
+| TD-21 | test | config.rs 配置加载无测试（文件不存在/解析失败回退） | 未处理 | test-config加载无测试-20260621.MD | 阶段性回归 |
+| TD-22 | test | bbox/period 边界参数无测试（跨日界线/公元前/超范围/空bbox） | 未处理 | test-bbox-period边界参数无测试-20260621.MD | 阶段4 |
 
 ---
 
@@ -103,3 +109,4 @@
 - **2026-06-20**：建立本看板。规程与类别体系定稿。从原合并文档 `2026-06-20_geom.rs体检与技术债.md` 拆出 TD-1~TD-4 四条详情，原文档删除。
 - **2026-06-21**：阶段6前4顾问体检批次登记 TD-8~TD-15 共8条（B档阶段6前不修+C档远期扩展性），详情汇总在 `infra-体检批次B档C档-20260621.MD`。来源：`docs/项目体检/2026-06-21_阶段6前/主控结论.md`。
 - **2026-06-21**：阶段5.5近期功能（画布信息层+工具栏）完成。TD-12标记已处理（polygon_area_spherical已实现）；TD-13更新说明（前端标注功能已实现但未接入FeatureKind模型）；新增TD-16（地图style无glyphs字体源，symbol layer文字不渲染）。
+- **2026-06-21**：健壮性工作收尾。接口字典第七部分3条技术债迁移到本目录：TD-17（geom坐标分量不足校验不可达，保留防御）/TD-18（NE 110m在线下载未实现）/TD-19（Layer/ExportConfig未使用）。新增3条测试缺口：TD-20（tile缓存逻辑无测试）/TD-21（config加载无测试）/TD-22（bbox/period边界参数无测试）。接口字典第七部分改为指向本目录。

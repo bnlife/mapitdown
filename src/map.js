@@ -1,3 +1,6 @@
+import * as logger from './logger.js';
+logger.initLogger();
+
 // 地图工作台前端逻辑 — 核心 + 共享状态
 // 阶段2：瓦片走 tile:// 协议 → invoke Rust → M1 缓存
 // 阶段5：左侧面板图层管理 → 时期选择 → MapLibre 叠加
@@ -106,10 +109,10 @@ function isTransitionAllowed(cur, next) {
 export function transition(newState, ctx) {
   var cur = state.bboxState;
   if (!isTransitionAllowed(cur, newState)) {
-    console.warn('[state] 非法转移:', cur, '->', newState, '（拒绝）');
+    logger.warn('[state] 非法转移:', cur, '->', newState, '（拒绝）');
     return false;
   }
-  console.log('[state] 转移:', cur, '->', newState);
+  logger.info('[state] 转移:', cur, '->', newState);
   state.bboxState = newState;
   if (ctx && ctx.onEnter) ctx.onEnter();
   return true;
@@ -123,27 +126,27 @@ maplibregl.addProtocol('tile', async (params, abortController) => {
   const clean = params.url.replace('tile://', '').replace(/\.jpg$|.png$/, '');
   const parts = clean.split('/');
   if (parts.length < 3) {
-    console.error('[map] tile URL 解析失败:', params.url);
+    logger.error('[map] tile URL 解析失败:', params.url);
     throw new Error('bad tile url: ' + params.url);
   }
   const z = parseInt(parts[0], 10);
   const x = parseInt(parts[1], 10);
   const y = parseInt(parts[2], 10);
-  console.log('[map] 拦截瓦片请求 z=' + z + ' x=' + x + ' y=' + y);
+  logger.info('[map] 拦截瓦片请求 z=' + z + ' x=' + x + ' y=' + y);
 
   let bytes;
   try {
     const arr = await invoke('get_tile', { z, x, y });
     if (!arr || arr.length === 0) {
-      console.warn('[map] Rust 返回空瓦片 z=' + z + ' x=' + x + ' y=' + y);
+      logger.warn('[map] Rust 返回空瓦片 z=' + z + ' x=' + x + ' y=' + y);
       throw new Error('empty tile');
     }
     bytes = new Uint8Array(arr);
   } catch (e) {
-    console.error('[map] get_tile 调用失败 z=' + z + ' x=' + x + ' y=' + y + ':', e);
+    logger.error('[map] get_tile 调用失败 z=' + z + ' x=' + x + ' y=' + y + ':', e);
     throw e;
   }
-  console.log('[map] 瓦片返回 ' + bytes.length + ' 字节 z=' + z + ' x=' + x + ' y=' + y);
+  logger.info('[map] 瓦片返回 ' + bytes.length + ' 字节 z=' + z + ' x=' + x + ' y=' + y);
   return { data: bytes.buffer };
 });
 
@@ -157,7 +160,7 @@ export function showStatus(msg) {
     box.className = 'status-info';
     box.textContent = msg;
   }
-  console.log('[map]', msg);
+  logger.info('[map]', msg);
 }
 
 export function showError(err) {
@@ -166,7 +169,7 @@ export function showError(err) {
     box.className = 'status-error';
     box.textContent = '错误: ' + err;
   }
-  console.error('[map]', err);
+  logger.error('[map]', err);
 }
 
 function hideOverlay() {
@@ -253,7 +256,7 @@ async function switchSource() {
   try {
     current = await invoke('get_tile_source');
   } catch (e) {
-    console.error('[map] 读取当前图源失败:', e);
+    logger.error('[map] 读取当前图源失败:', e);
   }
   const input = window.prompt(
     '输入新图源 URL 模板（支持 {z}/{x}/{y} 或 {z}/{y}/{x} 占位符）',
@@ -285,7 +288,7 @@ function bindMenu() {
   if (btn) {
     btn.addEventListener('click', switchSource);
   } else {
-    console.error('[map] 未找到 #btn-switch-source 按钮');
+    logger.error('[map] 未找到 #btn-switch-source 按钮');
   }
 }
 

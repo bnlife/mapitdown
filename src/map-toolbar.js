@@ -1,3 +1,5 @@
+import * as logger from './logger.js';
+
 // 工具栏 + 标注 + 测距 + 测面积模块
 
 import { state, formatArea, formatDistance } from './map.js';
@@ -145,7 +147,7 @@ function saveAnnotations() {
 
   invoke('save_annotations', { content: JSON.stringify(geojson) })
     .catch(function(e) {
-      console.error('[map] 保存标注失败:', e);
+      logger.error('[map] 保存标注失败:', e);
     });
 }
 
@@ -156,7 +158,7 @@ function clearAllAnnotations() {
   });
   state.annotations = [];
   saveAnnotations();
-  console.log('[map] 已清空所有标注');
+  logger.info('[map] 已清空所有标注');
 }
 
 /** 启动时从后端加载已有标注 */
@@ -176,9 +178,9 @@ export async function loadAnnotationsOnStart() {
       }
     });
 
-    console.log('[map] 已加载 ' + state.annotations.length + ' 个标注');
+    logger.info('[map] 已加载 ' + state.annotations.length + ' 个标注');
   } catch (e) {
-    console.error('[map] 加载标注失败:', e);
+    logger.error('[map] 加载标注失败:', e);
   }
 }
 
@@ -252,7 +254,7 @@ export function clearMeasureDist() {
     _distMoveHandler = null;
   }
 
-  console.log('[map] 测距已清除');
+  logger.info('[map] 测距已清除');
 }
 
 /** 构建测距 GeoJSON FeatureCollection（仅 points + line，不含 label） */
@@ -356,7 +358,7 @@ async function handleMeasureDistClick(e) {
     // 第1次点击：存起点，画圆点
     state.measureDistPoints.push({ lng: lngLat.lng, lat: lngLat.lat });
     updateMeasureDistSource();
-    console.log('[map] 测距起点:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
+    logger.info('[map] 测距起点:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
   } else if (state.measureDistPoints.length === 1) {
     // 第2次点击：存终点，画连线，调后端算距离
     state.measureDistPoints.push({ lng: lngLat.lng, lat: lngLat.lat });
@@ -367,16 +369,16 @@ async function handleMeasureDistClick(e) {
       var b = state.measureDistPoints[1];
       var meters = await invoke('haversine_distance', { a: [a.lng, a.lat], b: [b.lng, b.lat] });
       updateDistLabel(formatDistance(meters));
-      console.log('[map] 测距结果:', formatDistance(meters));
+      logger.info('[map] 测距结果:', formatDistance(meters));
     } catch (err) {
-      console.error('[map] 测距计算失败:', err);
+      logger.error('[map] 测距计算失败:', err);
     }
   } else {
     // 第3次点击：清除上次结果，重新开始
     clearMeasureDist();
     state.measureDistPoints.push({ lng: lngLat.lng, lat: lngLat.lat });
     updateMeasureDistSource();
-    console.log('[map] 测距重新开始，起点:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
+    logger.info('[map] 测距重新开始，起点:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
   }
 }
 
@@ -403,7 +405,7 @@ export function initMeasureDistInteraction() {
     }
   });
 
-  console.log('[map] 测距交互已初始化');
+  logger.info('[map] 测距交互已初始化');
 }
 
 // ============================================
@@ -435,7 +437,7 @@ export function clearMeasureArea() {
     _areaMoveHandler = null;
   }
 
-  console.log('[map] 测面积已清除');
+  logger.info('[map] 测面积已清除');
 }
 
 /** 计算多边形重心（用于放置面积标签） */
@@ -591,7 +593,7 @@ function updateMeasureAreaSource(isClosed) {
 async function closeMeasureArea() {
   if (!state.mapInstance) return;
   if (state.measureAreaPoints.length < 3) {
-    console.log('[map] 测面积：至少需要3个顶点');
+    logger.info('[map] 测面积：至少需要3个顶点');
     return;
   }
 
@@ -601,9 +603,9 @@ async function closeMeasureArea() {
     var areaText = formatArea(sqm);
     updateMeasureAreaSource(true);
     updateAreaLabel(areaText);
-    console.log('[map] 测面积结果:', areaText);
+    logger.info('[map] 测面积结果:', areaText);
   } catch (err) {
-    console.error('[map] 测面积计算失败:', err);
+    logger.error('[map] 测面积计算失败:', err);
   }
 }
 
@@ -631,7 +633,7 @@ async function handleMeasureAreaClick(e) {
   // 添加顶点
   state.measureAreaPoints.push({ lng: lngLat.lng, lat: lngLat.lat });
   updateMeasureAreaSource(false);
-  console.log('[map] 测面积顶点 #' + state.measureAreaPoints.length + ':', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
+  logger.info('[map] 测面积顶点 #' + state.measureAreaPoints.length + ':', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
 }
 
 /** 处理双击闭合多边形（备选方式） */
@@ -682,7 +684,7 @@ export function initMeasureAreaInteraction() {
     handleMeasureAreaDblClick(e);
   }, true);
 
-  console.log('[map] 测面积交互已初始化');
+  logger.info('[map] 测面积交互已初始化');
 }
 
 // ============================================
@@ -715,7 +717,7 @@ export function clearMeasureCircle() {
     _circleMoveHandler = null;
   }
 
-  console.log('[map] 测圆已清除');
+  logger.info('[map] 测圆已清除');
 }
 
 /**
@@ -919,9 +921,9 @@ async function closeMeasureCircle() {
     // 更新图层
     await updateCircleSource();
     updateCircleLabel(areaText);
-    console.log('[map] 测圆结果: 半径', formatDistance(radiusMeters), '面积', areaText);
+    logger.info('[map] 测圆结果: 半径', formatDistance(radiusMeters), '面积', areaText);
   } catch (err) {
-    console.error('[map] 测圆计算失败:', err);
+    logger.error('[map] 测圆计算失败:', err);
   }
 }
 
@@ -936,17 +938,17 @@ async function handleMeasureCircleClick(e) {
   if (!state.circleCenter) {
     // 第1次点击：设圆心
     state.circleCenter = { lng: lngLat.lng, lat: lngLat.lat };
-    console.log('[map] 测圆圆心:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
+    logger.info('[map] 测圆圆心:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
   } else if (!state.circleEdgePoint) {
     // 第2次点击：设边缘点，完成测量
     state.circleEdgePoint = { lng: lngLat.lng, lat: lngLat.lat };
-    console.log('[map] 测圆边缘点:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
+    logger.info('[map] 测圆边缘点:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
     await closeMeasureCircle();
   } else {
     // 第3次点击：清除重新开始
     clearMeasureCircle();
     state.circleCenter = { lng: lngLat.lng, lat: lngLat.lat };
-    console.log('[map] 测圆重新开始，圆心:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
+    logger.info('[map] 测圆重新开始，圆心:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
   }
 }
 
@@ -973,5 +975,5 @@ export function initMeasureCircleInteraction() {
     }
   });
 
-  console.log('[map] 测圆交互已初始化');
+  logger.info('[map] 测圆交互已初始化');
 }

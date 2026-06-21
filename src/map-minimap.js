@@ -1,3 +1,5 @@
+import * as logger from './logger.js';
+
 // 画中画小地图模块（右下角）
 // 静态全球海岸线 SVG 底图（真实地理数据，永不改变不缩放）
 // + DOM 蓝色选框（跟随主画布视口，按比例缩放）
@@ -157,9 +159,9 @@ export async function initMinimap() {
     var fc = JSON.parse(geojsonStr);
     var paths = geojsonToSvgPaths(fc);
     minimapEl.innerHTML = buildSvg(paths);
-    console.log('[map] 小地图海岸线加载完成: ' + paths.length + ' 条路径');
+    logger.info('[map] 小地图海岸线加载完成: ' + paths.length + ' 条路径');
   } catch (e) {
-    console.error('[map] 小地图海岸线加载失败:', e);
+    logger.error('[map] 小地图海岸线加载失败:', e);
     // 回退：空底图（只有海洋和经纬网）
     minimapEl.innerHTML = buildSvg([]);
   }
@@ -235,5 +237,5 @@ export async function initMinimap() {
   });
 
   updateViewportRect();
-  console.log('[map] 小地图已初始化（真实海岸线 SVG + DOM 选框）');
+  logger.info('[map] 小地图已初始化（真实海岸线 SVG + DOM 选框）');
 }

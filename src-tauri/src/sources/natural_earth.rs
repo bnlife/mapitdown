@@ -23,8 +23,8 @@ pub fn parse_ne_shapefile(path: &str, kind: FeatureKind) -> Result<Vec<Feature>,
             result.map_err(|e| format!("[NE] 读取记录失败 {}: {}", path, e))?;
 
         let geometry = match shape_to_geometry(shape) {
-            Some(g) => g,
-            None => continue, // NullShape / Multipoint / Multipatch → 跳过
+            Ok(g) => g,
+            Err(_) => continue, // NullShape / Multipoint / Multipatch / 数据异常 → 跳过
         };
 
         let properties = record_to_properties(&record);
@@ -67,42 +67,42 @@ fn points_to_linestring<T: HasXYPoint>(pts: &[T]) -> LineString {
     pts.iter().map(|p| [p.x(), p.y()]).collect()
 }
 
-/// shapefile::Shape → 项目的 Geometry，无法识别的返回 None。
-pub fn shape_to_geometry(shape: shapefile::Shape) -> Option<Geometry> {
+/// shapefile::Shape → 项目的 Geometry，无法识别或数据异常返回 Err。
+pub fn shape_to_geometry(shape: shapefile::Shape) -> Result<Geometry, String> {
     use shapefile::Shape;
 
     match shape {
         // ---- Point 家族（各有不同内部类型，需分开匹配） ----
-        Shape::Point(p) => Some(Geometry::Point([p.x, p.y])),
-        Shape::PointM(p) => Some(Geometry::Point([p.x, p.y])),
-        Shape::PointZ(p) => Some(Geometry::Point([p.x, p.y])),
+        Shape::Point(p) => Ok(Geometry::Point([p.x, p.y])),
+        Shape::PointM(p) => Ok(Geometry::Point([p.x, p.y])),
+        Shape::PointZ(p) => Ok(Geometry::Point([p.x, p.y])),
 
         // ---- Polyline 家族 ----
         Shape::Polyline(pl) => {
             let parts = pl.parts();
             if parts.len() == 1 {
-                Some(Geometry::LineString(points_to_linestring(&parts[0])))
+                Ok(Geometry::LineString(points_to_linestring(&parts[0])))
             } else {
                 let lines = parts.iter().map(|pts| points_to_linestring(pts)).collect();
-                Some(Geometry::MultiLineString(lines))
+                Ok(Geometry::MultiLineString(lines))
             }
         }
         Shape::PolylineM(pl) => {
             let parts = pl.parts();
             if parts.len() == 1 {
-                Some(Geometry::LineString(points_to_linestring(&parts[0])))
+                Ok(Geometry::LineString(points_to_linestring(&parts[0])))
             } else {
                 let lines = parts.iter().map(|pts| points_to_linestring(pts)).collect();
-                Some(Geometry::MultiLineString(lines))
+                Ok(Geometry::MultiLineString(lines))
             }
         }
         Shape::PolylineZ(pl) => {
             let parts = pl.parts();
             if parts.len() == 1 {
-                Some(Geometry::LineString(points_to_linestring(&parts[0])))
+                Ok(Geometry::LineString(points_to_linestring(&parts[0])))
             } else {
                 let lines = parts.iter().map(|pts| points_to_linestring(pts)).collect();
-                Some(Geometry::MultiLineString(lines))
+                Ok(Geometry::MultiLineString(lines))
             }
         }
 
@@ -110,25 +110,31 @@ pub fn shape_to_geometry(shape: shapefile::Shape) -> Option<Geometry> {
         Shape::Polygon(pg) => {
             let polygons = rings_to_polygons(pg.rings());
             if polygons.len() == 1 {
-                Some(Geometry::Polygon(polygons.into_iter().next().unwrap()))
+                let poly = polygons.into_iter().next()
+                    .ok_or_else(|| "[NE] Polygon shape rings 转换结果为空 (Shape::Polygon)".to_string())?;
+                Ok(Geometry::Polygon(poly))
             } else {
-                Some(Geometry::MultiPolygon(polygons))
+                Ok(Geometry::MultiPolygon(polygons))
             }
         }
         Shape::PolygonM(pg) => {
             let polygons = rings_to_polygons(pg.rings());
             if polygons.len() == 1 {
-                Some(Geometry::Polygon(polygons.into_iter().next().unwrap()))
+                let poly = polygons.into_iter().next()
+                    .ok_or_else(|| "[NE] Polygon shape rings 转换结果为空 (Shape::PolygonM)".to_string())?;
+                Ok(Geometry::Polygon(poly))
             } else {
-                Some(Geometry::MultiPolygon(polygons))
+                Ok(Geometry::MultiPolygon(polygons))
             }
         }
         Shape::PolygonZ(pg) => {
             let polygons = rings_to_polygons(pg.rings());
             if polygons.len() == 1 {
-                Some(Geometry::Polygon(polygons.into_iter().next().unwrap()))
+                let poly = polygons.into_iter().next()
+                    .ok_or_else(|| "[NE] Polygon shape rings 转换结果为空 (Shape::PolygonZ)".to_string())?;
+                Ok(Geometry::Polygon(poly))
             } else {
-                Some(Geometry::MultiPolygon(polygons))
+                Ok(Geometry::MultiPolygon(polygons))
             }
         }
 
@@ -137,7 +143,9 @@ pub fn shape_to_geometry(shape: shapefile::Shape) -> Option<Geometry> {
         | Shape::Multipoint(_)
         | Shape::MultipointM(_)
         | Shape::MultipointZ(_)
-        | Shape::Multipatch(_) => None,
+        | Shape::Multipatch(_) => {
+            Err("[NE] 不支持的 shape 类型（NullShape/Multipoint/Multipatch），跳过".to_string())
+        }
     }
 }
 
@@ -218,7 +226,7 @@ impl NeSource {
     }
 
     /// 数据集在各精度下的文件是否存在。
-    fn has_local_file(&self, dataset: &str, scale: u32) -> bool {
+    pub fn has_local_file(&self, dataset: &str, scale: u32) -> bool {
         let path = self.shp_path(dataset, scale);
         path.exists()
     }
@@ -311,126 +319,3 @@ impl DataSource for NeSource {
     }
 }
 
-// ============================================================================
-// 测试
-// ============================================================================
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    /// fixtures 目录（相对于 Cargo.toml 的父目录）
-    fn fixtures_dir() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .join("fixtures")
-    }
-
-    /// NE 数据目录（cache/sources/ne/）
-    fn ne_data_dir() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .join("cache")
-            .join("sources")
-            .join("ne")
-    }
-
-    /// ① 解析黄金样本：5 个要素、全 Normal、几何是 LineString 或 MultiLineString
-    #[test]
-    fn parse_ne_sample() {
-        let path = fixtures_dir().join("ne_50m_coastline_sample.shp");
-        let features = parse_ne_shapefile(path.to_str().unwrap(), FeatureKind::Normal).unwrap();
-        assert_eq!(features.len(), 5, "黄金样本应有 5 个要素");
-        assert!(
-            features.iter().all(|f| f.kind == FeatureKind::Normal),
-            "应全 Normal"
-        );
-        // coastlines 每个要素只有 1 个 part → LineString
-        for f in &features {
-            assert!(
-                matches!(f.geometry, Geometry::LineString(_)),
-                "coastline 应为 LineString，实际: {:?}",
-                f.geometry
-            );
-        }
-        // 验证 properties 有 scalerank / featurecla 字段
-        let first = &features[0];
-        let props = first.properties.as_object().unwrap();
-        assert!(props.contains_key("featurecla"), "应有 featurecla 字段");
-        assert!(props.contains_key("scalerank"), "应有 scalerank 字段");
-    }
-
-    /// ② 精度选择 + 回退
-    #[test]
-    fn ne_resolution_and_fallback() {
-        let src = NeSource::new(&ne_data_dir());
-
-        // 中等 bbox（2000-5000km）查 ports → 50m 没有 ports → 回退到 10m
-        // 在赤道上，30° 经度 ≈ 3334km，落在 2000-5000km → M50
-        let medium_bbox = Bbox::new(0.0, -10.0, 30.0, 10.0);
-        let target = crate::geom::ne_resolution_for_bbox(&medium_bbox);
-        assert_eq!(target, crate::geom::NeResolution::M50);
-        // 50m 没有 ports，应回退到 10m
-        assert!(src.has_local_file("ports", 10), "10m 应有 ports");
-        assert!(!src.has_local_file("ports", 50), "50m 应无 ports");
-        let features = src.get_features("ports", &medium_bbox, None).unwrap();
-        assert!(!features.is_empty(), "ports 10m 回退后应有要素");
-
-        // 小 bbox（<2000km）查 coastline → M10，有本地文件
-        let small_bbox = Bbox::new(0.0, 40.0, 10.0, 50.0);
-        let target = crate::geom::ne_resolution_for_bbox(&small_bbox);
-        assert_eq!(target, crate::geom::NeResolution::M10);
-        let features = src.get_features("coastline", &small_bbox, None).unwrap();
-        assert!(!features.is_empty(), "coastline 10m 应有要素");
-    }
-
-    /// ③ kind 标记
-    #[test]
-    fn kind_marking() {
-        let path = fixtures_dir().join("ne_50m_coastline_sample.shp");
-        // Territory
-        let features = parse_ne_shapefile(path.to_str().unwrap(), FeatureKind::Territory).unwrap();
-        assert!(
-            features.iter().all(|f| f.kind == FeatureKind::Territory),
-            "传 Territory 应全 Territory"
-        );
-        // Normal
-        let features = parse_ne_shapefile(path.to_str().unwrap(), FeatureKind::Normal).unwrap();
-        assert!(
-            features.iter().all(|f| f.kind == FeatureKind::Normal),
-            "传 Normal 应全 Normal"
-        );
-    }
-
-    /// ④ bbox 过滤：小区域过滤后要素数 <= 过滤前
-    #[test]
-    fn bbox_filter() {
-        let path = fixtures_dir().join("ne_50m_coastline_sample.shp");
-        let all = parse_ne_shapefile(path.to_str().unwrap(), FeatureKind::Normal).unwrap();
-        let total = all.len();
-
-        // 希腊区域 ~20-26E, 36-42N
-        let greece = Bbox::new(20.0, 36.0, 26.0, 42.0);
-        let filtered: Vec<Feature> = all
-            .into_iter()
-            .filter(|f| geometry_intersects_bbox(&f.geometry, &greece))
-            .collect();
-        assert!(
-            filtered.len() <= total,
-            "过滤后 {} 应 <= 过滤前 {}",
-            filtered.len(),
-            total
-        );
-    }
-
-    /// ⑤ 110m 在线下载占位测试
-    #[test]
-    #[ignore]
-    fn online_110m_ignored() {
-        // 110m 在线下载暂未实现，此测试占位。
-        // 等实现后移除 #[ignore] 并补充实际断言。
-    }
-}

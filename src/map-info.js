@@ -1,3 +1,5 @@
+import * as logger from './logger.js';
+
 // 信息层模块（鼠标坐标、选区信息、比例尺）
 
 import { state, formatArea } from './map.js';
@@ -125,7 +127,7 @@ export function initInfoOverlay() {
     state._scaleCtrl = ctrl;
   }
 
-  console.log('[map] 画布信息层已初始化');
+  logger.info('[map] 画布信息层已初始化');
 }
 
 /** 更新选区坐标和面积信息 */
@@ -155,7 +157,7 @@ export function updateBboxInfo() {
       }
     })
     .catch(function(e) {
-      console.error('[map] 获取面积失败:', e);
+      logger.error('[map] 获取面积失败:', e);
       if (state.infoAreaEl) {
         state.infoAreaEl.textContent = '面积: 计算失败';
         state.infoAreaEl.style.display = '';
