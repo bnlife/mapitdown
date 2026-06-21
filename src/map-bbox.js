@@ -3,8 +3,9 @@ import * as logger from './logger.js';
 // 框选交互模块
 
 import { state, BboxState, transition } from './map.js';
-import { clearAllCheckedLayers, refreshVisibleCheckedLayers, applyBboxCheckboxState, onBboxSettled, onBboxCleared } from './map-layers.js';
-import { clearMeasureDist, clearMeasureArea } from './map-toolbar.js';
+import { clearAllCheckedLayers, refreshVisibleCheckedLayers, applyBboxCheckboxState, onBboxSettled, onBboxCleared } from './map-layer-panel.js';
+import { clearMeasureDist } from './map-measure-dist.js';
+import { clearMeasureArea } from './map-measure-area.js';
 import { updateBboxInfo } from './map-info.js';
 
 /** 把任意经度归一化到 [-180, 180)，保留跨日界线语义 */

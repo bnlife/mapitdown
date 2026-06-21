@@ -12,8 +12,13 @@ logger.initLogger();
 
 import { initBboxInteraction, recalcBboxFromOverlay } from './map-bbox.js';
 import { initInfoOverlay, updateBboxInfo } from './map-info.js';
-import { initToolbar, initAnnotateInteraction, initMeasureDistInteraction, initMeasureAreaInteraction, initMeasureCircleInteraction, loadAnnotationsOnStart } from './map-toolbar.js';
-import { loadLayerCategories, bindPeriodSelectors, bindSectionToggles, bindUserLayerControls, layerState } from './map-layers.js';
+import { initToolbar } from './map-toolbar.js';
+import { initAnnotateInteraction, loadAnnotationsOnStart } from './map-annotate.js';
+import { initMeasureDistInteraction } from './map-measure-dist.js';
+import { initMeasureAreaInteraction, initMeasureCircleInteraction } from './map-measure-area.js';
+import { layerState } from './map-layers.js';
+import { loadLayerCategories, bindPeriodSelectors, bindSectionToggles } from './map-layer-panel.js';
+import { bindUserLayerControls } from './map-user-layers.js';
 import { initMinimap } from './map-minimap.js';
 import styleEditor from './map-style-editor.js';
 
