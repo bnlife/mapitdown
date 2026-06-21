@@ -176,6 +176,7 @@ export async function initMinimap() {
 
   // 拖动选框 / 点击跳转
   var _dragState = null; // { startX, startY, startCenterLng, startCenterLat, moved }
+  var _pendingFrame = null; // rAF 节流句柄
 
   container.style.cursor = 'grab';
 
@@ -197,6 +198,12 @@ export async function initMinimap() {
   // mousemove：像素偏移 → 经纬度偏移 → 主地图 jumpTo 实时跟
   document.addEventListener('mousemove', function(e) {
     if (!_dragState) return;
+    // 自愈：如果左键已释放（e.buttons === 0），说明 mouseup 漏触发（如鼠标在窗口外释放），自动清理
+    if (e.buttons === 0) {
+      _dragState = null;
+      container.style.cursor = 'grab';
+      return;
+    }
     var rect = container.getBoundingClientRect();
     var dx = e.clientX - _dragState.startX;
     var dy = e.clientY - _dragState.startY;
@@ -208,12 +215,15 @@ export async function initMinimap() {
       // 像素偏移 → 经纬度偏移（反向：往右拖 = 地图往右移 = 中心经度减小）
       var lngOffset = -(dx / rect.width) * 360;
       var latOffset = (dy / rect.height) * 180; // y 轴向下 = 纬度减小
-
-      state.mapInstance.jumpTo({
-        center: [
-          _dragState.startCenterLng + lngOffset,
-          _dragState.startCenterLat + latOffset
-        ]
+      var targetCenter = [
+        _dragState.startCenterLng + lngOffset,
+        _dragState.startCenterLat + latOffset
+      ];
+      // rAF 节流：一帧内多次 mousemove 只执行一次 jumpTo
+      if (_pendingFrame) cancelAnimationFrame(_pendingFrame);
+      _pendingFrame = requestAnimationFrame(function() {
+        _pendingFrame = null;
+        state.mapInstance.jumpTo({ center: targetCenter });
       });
     }
   });
@@ -233,6 +243,7 @@ export async function initMinimap() {
       state.mapInstance.flyTo({ center: [lng, lat] });
     }
 
+    if (_pendingFrame) { cancelAnimationFrame(_pendingFrame); _pendingFrame = null; }
     _dragState = null;
   });
 

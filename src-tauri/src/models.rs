@@ -93,28 +93,23 @@ pub struct Bbox {
 }
 
 impl Bbox {
-    pub fn new(min_lng: f64, min_lat: f64, max_lng: f64, max_lat: f64) -> Self {
-        assert!(min_lng.is_finite(), "Bbox::new: min_lng 不是有效数字: {}", min_lng);
-        assert!(min_lat.is_finite(), "Bbox::new: min_lat 不是有效数字: {}", min_lat);
-        assert!(max_lng.is_finite(), "Bbox::new: max_lng 不是有效数字: {}", max_lng);
-        assert!(max_lat.is_finite(), "Bbox::new: max_lat 不是有效数字: {}", max_lat);
-        assert!(min_lat <= max_lat,
-            "Bbox::new: 纬度反序（min_lat={} > max_lat={}）", min_lat, max_lat);
-        assert!(min_lat >= -90.0 && min_lat <= 90.0,
-            "Bbox::new: min_lat={} 超出 [-90, 90]", min_lat);
-        assert!(max_lat >= -90.0 && max_lat <= 90.0,
-            "Bbox::new: max_lat={} 超出 [-90, 90]", max_lat);
-        assert!(min_lng >= -180.0 && min_lng <= 180.0,
-            "Bbox::new: min_lng={} 超出 [-180, 180]", min_lng);
-        assert!(max_lng >= -180.0 && max_lng <= 180.0,
-            "Bbox::new: max_lng={} 超出 [-180, 180]", max_lng);
+    pub fn new(min_lng: f64, min_lat: f64, max_lng: f64, max_lat: f64) -> Result<Self, String> {
+        if !min_lng.is_finite() { return Err(format!("Bbox::new: min_lng 不是有效数字: {}", min_lng)); }
+        if !min_lat.is_finite() { return Err(format!("Bbox::new: min_lat 不是有效数字: {}", min_lat)); }
+        if !max_lng.is_finite() { return Err(format!("Bbox::new: max_lng 不是有效数字: {}", max_lng)); }
+        if !max_lat.is_finite() { return Err(format!("Bbox::new: max_lat 不是有效数字: {}", max_lat)); }
+        if min_lat > max_lat { return Err(format!("Bbox::new: 纬度反序（min_lat={} > max_lat={}）", min_lat, max_lat)); }
+        if !(min_lat >= -90.0 && min_lat <= 90.0) { return Err(format!("Bbox::new: min_lat={} 超出 [-90, 90]", min_lat)); }
+        if !(max_lat >= -90.0 && max_lat <= 90.0) { return Err(format!("Bbox::new: max_lat={} 超出 [-90, 90]", max_lat)); }
+        if !(min_lng >= -180.0 && min_lng <= 180.0) { return Err(format!("Bbox::new: min_lng={} 超出 [-180, 180]", min_lng)); }
+        if !(max_lng >= -180.0 && max_lng <= 180.0) { return Err(format!("Bbox::new: max_lng={} 超出 [-180, 180]", max_lng)); }
         // 注意：允许 min_lng > max_lng（跨日界线，如 min_lng=170, max_lng=-170）
-        Bbox {
+        Ok(Bbox {
             min_lng,
             min_lat,
             max_lng,
             max_lat,
-        }
+        })
     }
 
     /// 东西跨度（经度差），单位度。
@@ -176,7 +171,7 @@ mod tests {
 
     #[test]
     fn bbox_spans_and_center() {
-        let b = Bbox::new(10.0, 20.0, 30.0, 40.0);
+        let b = Bbox::new(10.0, 20.0, 30.0, 40.0).expect("合法bbox");
         assert!((b.lng_span() - 20.0).abs() < 1e-9);
         assert!((b.lat_span() - 20.0).abs() < 1e-9);
         assert_eq!(b.center(), [20.0, 30.0]);
@@ -192,7 +187,7 @@ mod tests {
     #[test]
     fn bbox_center_crosses_date_line_near_180() {
         // min_lng=170, max_lng=-170，跨度20度，中心应在180°（或-180°）
-        let b = Bbox::new(170.0, 25.0, -170.0, 30.0);
+        let b = Bbox::new(170.0, 25.0, -170.0, 30.0).expect("合法bbox");
         let center = b.center();
         // 中心经度应为180.0或-180.0（两者在地理上等价）
         assert!((center[0] - 180.0).abs() < 1e-9 || (center[0] - (-180.0)).abs() < 1e-9,
@@ -203,7 +198,7 @@ mod tests {
     #[test]
     fn bbox_center_crosses_date_line_90() {
         // min_lng=90, max_lng=-90，跨度180度，中心应在180°（或-180°）
-        let b = Bbox::new(90.0, -10.0, -90.0, 10.0);
+        let b = Bbox::new(90.0, -10.0, -90.0, 10.0).expect("合法bbox");
         let center = b.center();
         assert!((center[0] - 180.0).abs() < 1e-9 || (center[0] - (-180.0)).abs() < 1e-9,
             "跨日界线 bbox [90, -90] 中心应为180或-180，实际: {}", center[0]);
@@ -212,14 +207,14 @@ mod tests {
     #[test]
     fn bbox_center_normal_case() {
         // 不跨日界线，验证原有逻辑不变
-        let b = Bbox::new(10.0, 20.0, 30.0, 40.0);
+        let b = Bbox::new(10.0, 20.0, 30.0, 40.0).expect("合法bbox");
         assert_eq!(b.center(), [20.0, 30.0]);
     }
 
     #[test]
     fn bbox_center_crosses_date_line_negative() {
         // min_lng=179, max_lng=-179，跨度2度，中心应在180°（或-180°）
-        let b = Bbox::new(179.0, 0.0, -179.0, 1.0);
+        let b = Bbox::new(179.0, 0.0, -179.0, 1.0).expect("合法bbox");
         let center = b.center();
         assert!((center[0] - 180.0).abs() < 1e-9 || (center[0] - (-180.0)).abs() < 1e-9,
             "跨日界线 bbox [179, -179] 中心应为180或-180，实际: {}", center[0]);
@@ -229,7 +224,7 @@ mod tests {
 
     #[test]
     fn bbox_new_normal_construction() {
-        let b = Bbox::new(10.0, 20.0, 30.0, 40.0);
+        let b = Bbox::new(10.0, 20.0, 30.0, 40.0).expect("合法bbox");
         assert_eq!(b.min_lng, 10.0);
         assert_eq!(b.min_lat, 20.0);
         assert_eq!(b.max_lng, 30.0);
@@ -237,39 +232,34 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "纬度反序")]
     fn bbox_new_lat_reversed_panics() {
-        Bbox::new(10.0, 40.0, 30.0, 20.0); // min_lat=40 > max_lat=20
+        assert!(Bbox::new(10.0, 40.0, 30.0, 20.0).is_err()); // min_lat=40 > max_lat=20
     }
 
     #[test]
-    #[should_panic(expected = "超出")]
     fn bbox_new_lng_out_of_range_panics() {
-        Bbox::new(190.0, 0.0, 200.0, 10.0); // min_lng 超出 [-180, 180]
+        assert!(Bbox::new(190.0, 0.0, 200.0, 10.0).is_err()); // min_lng 超出 [-180, 180]
     }
 
     #[test]
-    #[should_panic(expected = "超出")]
     fn bbox_new_lat_out_of_range_panics() {
-        Bbox::new(0.0, -100.0, 10.0, -80.0); // min_lat 超出 [-90, 90]
+        assert!(Bbox::new(0.0, -100.0, 10.0, -80.0).is_err()); // min_lat 超出 [-90, 90]
     }
 
     #[test]
-    #[should_panic(expected = "有效数字")]
     fn bbox_new_nan_panics() {
-        Bbox::new(f64::NAN, 0.0, 10.0, 10.0);
+        assert!(Bbox::new(f64::NAN, 0.0, 10.0, 10.0).is_err());
     }
 
     #[test]
-    #[should_panic(expected = "有效数字")]
     fn bbox_new_infinity_panics() {
-        Bbox::new(0.0, 0.0, f64::INFINITY, 10.0);
+        assert!(Bbox::new(0.0, 0.0, f64::INFINITY, 10.0).is_err());
     }
 
     #[test]
     fn bbox_new_crosses_date_line_is_valid() {
         // 跨日界线（min_lng > max_lng）是合法的
-        let b = Bbox::new(170.0, 25.0, -170.0, 30.0);
+        let b = Bbox::new(170.0, 25.0, -170.0, 30.0).expect("合法bbox");
         assert_eq!(b.min_lng, 170.0);
         assert_eq!(b.max_lng, -170.0);
     }

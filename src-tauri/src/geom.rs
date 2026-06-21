@@ -581,7 +581,7 @@ mod tests {
     fn bbox_width_roughly_matches_known_spans() {
         // bbox 跨 10° 经度在中纬度（纬度45°），宽度约 786km
         // 周长 = 2πR cos(45°) ≈ 28358km；10/360 * 周长 ≈ 787km
-        let b = Bbox::new(0.0, 40.0, 10.0, 50.0);
+        let b = Bbox::new(0.0, 40.0, 10.0, 50.0).expect("合法bbox");
         let km = bbox_width_meters(&b) / 1000.0;
         assert!(km > 750.0 && km < 820.0, "10°@45°N 宽度应≈787km，实际 {}km", km);
     }
@@ -647,7 +647,7 @@ mod tests {
     #[test]
     fn bbox_area_spherical_normal() {
         // 10°×10° bbox 在赤道附近，面积 ≈ (111km)² × cos(5°) ≈ 1.22×10¹¹ m²
-        let b = Bbox::new(0.0, 0.0, 10.0, 10.0);
+        let b = Bbox::new(0.0, 0.0, 10.0, 10.0).expect("合法bbox");
         let area = bbox_area_spherical(&b);
         let km2 = area / 1e6;
         assert!(
@@ -660,8 +660,8 @@ mod tests {
     #[test]
     fn bbox_area_spherical_high_lat() {
         // 同样的 10°×10° 在高纬度，面积应更小（cos(75°) << cos(5°)）
-        let equator = Bbox::new(0.0, 0.0, 10.0, 10.0);
-        let high_lat = Bbox::new(0.0, 70.0, 10.0, 80.0);
+        let equator = Bbox::new(0.0, 0.0, 10.0, 10.0).expect("合法bbox");
+        let high_lat = Bbox::new(0.0, 70.0, 10.0, 80.0).expect("合法bbox");
         let area_eq = bbox_area_spherical(&equator);
         let area_hi = bbox_area_spherical(&high_lat);
         assert!(
@@ -676,15 +676,15 @@ mod tests {
     fn ne_resolution_boundaries() {
         // 边界用接近阈值的 bbox 测
         // <2000km → 10m。取一个宽度约 1500km 的 bbox（中纬度约 19°）
-        let small = Bbox::new(0.0, 40.0, 19.0, 50.0);
+        let small = Bbox::new(0.0, 40.0, 19.0, 50.0).expect("合法bbox");
         assert_eq!(ne_resolution_for_bbox(&small), NeResolution::M10);
 
         // 2000–5000km → 50m。宽度约 3000km（中纬度约 38°）
-        let medium = Bbox::new(0.0, 40.0, 38.0, 50.0);
+        let medium = Bbox::new(0.0, 40.0, 38.0, 50.0).expect("合法bbox");
         assert_eq!(ne_resolution_for_bbox(&medium), NeResolution::M50);
 
         // >5000km → 110m。宽度约 7000km（中纬度约 89°经度，跨多）
-        let large = Bbox::new(0.0, 40.0, 100.0, 50.0);
+        let large = Bbox::new(0.0, 40.0, 100.0, 50.0).expect("合法bbox");
         assert_eq!(ne_resolution_for_bbox(&large), NeResolution::M110);
     }
 

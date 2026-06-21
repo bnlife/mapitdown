@@ -58,7 +58,7 @@ pub fn geojson_collection_to_features(
 
 /// 计算 Geometry 的 Bbox（遍历所有坐标取 min/max）。
 /// 空几何体返回退化 bbox (0,0,0,0)。
-pub fn geometry_bbox(geometry: &Geometry) -> Bbox {
+pub fn geometry_bbox(geometry: &Geometry) -> Result<Bbox, String> {
     let mut min_lng = f64::MAX;
     let mut min_lat = f64::MAX;
     let mut max_lng = f64::MIN;
@@ -126,17 +126,17 @@ pub fn geometry_bbox(geometry: &Geometry) -> Bbox {
     }
 
     if has_coords {
-        Bbox::new(min_lng, min_lat, max_lng, max_lat)
+        Ok(Bbox::new(min_lng, min_lat, max_lng, max_lat)?)
     } else {
         // 退化 bbox：空几何体，不会与任何查询相交
-        Bbox::new(0.0, 0.0, 0.0, 0.0)
+        Ok(Bbox::new(0.0, 0.0, 0.0, 0.0)?)
     }
 }
 
 /// 判断 Geometry 的 bbox 是否与查询 bbox 相交。
 /// 支持跨国际日期变更线（min_lng > max_lng 表示跨日界线）。
 pub fn geometry_intersects_bbox(geometry: &Geometry, query: &Bbox) -> bool {
-    let elem = geometry_bbox(geometry);
+    let elem = geometry_bbox(geometry).expect("geometry_bbox: 几何数据应合法");
 
     // 双方都跨日界线，必然相交（一个从东经跨到西经，另一个也是，肯定有重叠）
     if query.min_lng > query.max_lng && elem.min_lng > elem.max_lng {
@@ -145,15 +145,15 @@ pub fn geometry_intersects_bbox(geometry: &Geometry, query: &Bbox) -> bool {
 
     // query 跨日界线：拆成两个不跨的子 bbox，任一与 elem 相交即可
     if query.min_lng > query.max_lng {
-        let left = Bbox::new(query.min_lng, query.min_lat, 180.0, query.max_lat);
-        let right = Bbox::new(-180.0, query.min_lat, query.max_lng, query.max_lat);
+        let left = Bbox::new(query.min_lng, query.min_lat, 180.0, query.max_lat).expect("拆分bbox应合法");
+        let right = Bbox::new(-180.0, query.min_lat, query.max_lng, query.max_lat).expect("拆分bbox应合法");
         return bbox_intersects(&elem, &left) || bbox_intersects(&elem, &right);
     }
 
     // elem 跨日界线：拆成两个不跨的子 bbox，任一与 query 相交即可
     if elem.min_lng > elem.max_lng {
-        let left = Bbox::new(elem.min_lng, elem.min_lat, 180.0, elem.max_lat);
-        let right = Bbox::new(-180.0, elem.min_lat, elem.max_lng, elem.max_lat);
+        let left = Bbox::new(elem.min_lng, elem.min_lat, 180.0, elem.max_lat).expect("拆分bbox应合法");
+        let right = Bbox::new(-180.0, elem.min_lat, elem.max_lng, elem.max_lat).expect("拆分bbox应合法");
         return bbox_intersects(&left, query) || bbox_intersects(&right, query);
     }
 
@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn intersects_query_crosses_date_line_geometry_inside() {
         // query 跨日界线 [170, 25, -170, 30]，geometry=[175, 26] 在 170~180 范围内，应相交
-        let query = Bbox::new(170.0, 25.0, -170.0, 30.0);
+        let query = Bbox::new(170.0, 25.0, -170.0, 30.0).expect("合法bbox");
         let geom = point_geom(175.0, 26.0);
         assert!(geometry_intersects_bbox(&geom, &query),
             "query跨日界线，geometry在170~180范围内应相交");
@@ -192,7 +192,7 @@ mod tests {
     #[test]
     fn intersects_query_crosses_date_line_geometry_outside() {
         // query 跨日界线 [170, 25, -170, 30]，geometry=[0, 26] 在另一边，不应相交
-        let query = Bbox::new(170.0, 25.0, -170.0, 30.0);
+        let query = Bbox::new(170.0, 25.0, -170.0, 30.0).expect("合法bbox");
         let geom = point_geom(0.0, 26.0);
         assert!(!geometry_intersects_bbox(&geom, &query),
             "query跨日界线，geometry在中欧位置不应相交");
@@ -204,7 +204,7 @@ mod tests {
         // 注意：geometry_bbox 是从坐标计算的，无法直接让 geometry_bbox 跨日界线
         // 因此这个 case 通过 bbox_intersects 间接验证
         // 我们测试双方都不跨日界线的正常情况来验证基本逻辑
-        let query = Bbox::new(-10.0, 20.0, 10.0, 40.0);
+        let query = Bbox::new(-10.0, 20.0, 10.0, 40.0).expect("合法bbox");
         let geom = point_geom(0.0, 30.0);
         assert!(geometry_intersects_bbox(&geom, &query),
             "正常情况：query包含geometry应相交");
@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn intersects_both_normal_no_intersection() {
-        let query = Bbox::new(-10.0, 20.0, 10.0, 40.0);
+        let query = Bbox::new(-10.0, 20.0, 10.0, 40.0).expect("合法bbox");
         let geom = point_geom(20.0, 30.0);
         assert!(!geometry_intersects_bbox(&geom, &query),
             "正常情况：geometry在query右侧不应相交");
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn intersects_both_normal_intersect() {
-        let query = Bbox::new(-10.0, 20.0, 10.0, 40.0);
+        let query = Bbox::new(-10.0, 20.0, 10.0, 40.0).expect("合法bbox");
         let geom = point_geom(5.0, 25.0);
         assert!(geometry_intersects_bbox(&geom, &query),
             "正常情况：geometry在query内部应相交");
@@ -229,7 +229,7 @@ mod tests {
     #[test]
     fn intersects_query_crosses_date_line_near_minus180() {
         // query 跨日界线 [170, -10, -170, 10]，geometry=[-175, 0] 在 -180~-170 范围内
-        let query = Bbox::new(170.0, -10.0, -170.0, 10.0);
+        let query = Bbox::new(170.0, -10.0, -170.0, 10.0).expect("合法bbox");
         let geom = point_geom(-175.0, 0.0);
         assert!(geometry_intersects_bbox(&geom, &query),
             "query跨日界线，geometry在-180~-170范围内应相交");
@@ -239,15 +239,15 @@ mod tests {
 
     #[test]
     fn bbox_intersects_basic_overlap() {
-        let a = Bbox::new(0.0, 0.0, 10.0, 10.0);
-        let b = Bbox::new(5.0, 5.0, 15.0, 15.0);
+        let a = Bbox::new(0.0, 0.0, 10.0, 10.0).expect("合法bbox");
+        let b = Bbox::new(5.0, 5.0, 15.0, 15.0).expect("合法bbox");
         assert!(bbox_intersects(&a, &b));
     }
 
     #[test]
     fn bbox_intersects_no_overlap() {
-        let a = Bbox::new(0.0, 0.0, 10.0, 10.0);
-        let b = Bbox::new(20.0, 20.0, 30.0, 30.0);
+        let a = Bbox::new(0.0, 0.0, 10.0, 10.0).expect("合法bbox");
+        let b = Bbox::new(20.0, 20.0, 30.0, 30.0).expect("合法bbox");
         assert!(!bbox_intersects(&a, &b));
     }
 }

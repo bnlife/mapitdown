@@ -53,7 +53,7 @@ fn ne_resolution_and_fallback() {
 
     // 中等 bbox（2000-5000km）查 ports → 50m 没有 ports → 回退到 10m
     // 在赤道上，30° 经度 ≈ 3334km，落在 2000-5000km → M50
-    let medium_bbox = Bbox::new(0.0, -10.0, 30.0, 10.0);
+    let medium_bbox = Bbox::new(0.0, -10.0, 30.0, 10.0).expect("合法bbox");
     let target = mapitdown_lib::geom::ne_resolution_for_bbox(&medium_bbox);
     assert_eq!(target, mapitdown_lib::geom::NeResolution::M50);
     // 50m 没有 ports，应回退到 10m
@@ -63,7 +63,7 @@ fn ne_resolution_and_fallback() {
     assert!(!features.is_empty(), "ports 10m 回退后应有要素");
 
     // 小 bbox（<2000km）查 coastline → M10，有本地文件
-    let small_bbox = Bbox::new(0.0, 40.0, 10.0, 50.0);
+    let small_bbox = Bbox::new(0.0, 40.0, 10.0, 50.0).expect("合法bbox");
     let target = mapitdown_lib::geom::ne_resolution_for_bbox(&small_bbox);
     assert_eq!(target, mapitdown_lib::geom::NeResolution::M10);
     let features = src.get_features("coastline", &small_bbox, None).unwrap();
@@ -96,7 +96,7 @@ fn bbox_filter() {
     let total = all.len();
 
     // 希腊区域 ~20-26E, 36-42N
-    let greece = Bbox::new(20.0, 36.0, 26.0, 42.0);
+    let greece = Bbox::new(20.0, 36.0, 26.0, 42.0).expect("合法bbox");
     let filtered: Vec<Feature> = all
         .into_iter()
         .filter(|f| geometry_intersects_bbox(&f.geometry, &greece))

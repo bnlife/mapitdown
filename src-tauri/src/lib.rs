@@ -5,6 +5,7 @@
 mod config;
 pub mod models;
 pub mod geom;
+pub mod style;
 mod tile;
 pub mod sources;
 
@@ -135,7 +136,7 @@ fn get_layer_features(
 
     let dir_name = source_to_dir_name(&source)?;
     let data_path = data_dir(dir_name);
-    let bbox = models::Bbox::new(min_lng, min_lat, max_lng, max_lat);
+    let bbox = models::Bbox::new(min_lng, min_lat, max_lng, max_lat)?;
 
     let features: Vec<models::Feature> = match source.as_str() {
         "chgis" => sources::chgis::ChgisSource::new(&data_path)
@@ -226,7 +227,7 @@ fn bbox_area(bbox: Vec<f64>) -> Result<f64, String> {
     if bbox.len() != 4 {
         return Err(format!("bbox 必须是 4 个元素 [min_lng, min_lat, max_lng, max_lat]，实际: {} 个", bbox.len()));
     }
-    let b = models::Bbox::new(bbox[0], bbox[1], bbox[2], bbox[3]);
+    let b = models::Bbox::new(bbox[0], bbox[1], bbox[2], bbox[3])?;
     Ok(geom::bbox_area_spherical(&b))
 }
 
@@ -274,6 +275,44 @@ fn load_user_layer(path: String) -> Result<String, String> {
     };
     serde_json::to_string(&fc).map_err(|e| format!("序列化失败: {}", e))
 }
+// ============================================================================
+// 图层样式查询与设置（阶段6）
+// ============================================================================
+
+/// 查询指定图层的样式：默认值 + 用户覆盖合并。
+#[tauri::command]
+fn get_layer_style(
+    source: String,
+    layer_name: String,
+    geometry_type: String,
+    state: State<'_, AppState>,
+) -> style::LayerStyle {
+    let cfg = state.cfg.lock().unwrap();
+    let key = style::style_key(&source, &layer_name);
+    let default = style::default_style(&source, &layer_name, &geometry_type);
+    match cfg.layer_styles.get(&key) {
+        Some(override_) => style::merge_style(&default, override_),
+        None => default,
+    }
+}
+
+/// 设置指定图层的样式覆盖，并持久化到 config.json。
+#[tauri::command]
+fn set_layer_style(
+    source: String,
+    layer_name: String,
+    style: style::LayerStyle,
+    state: State<'_, AppState>,
+    _app: tauri::AppHandle,
+) -> Result<(), String> {
+    let mut cfg = state.cfg.lock().map_err(|e| format!("锁失败: {}", e))?;
+    let key = style::style_key(&source, &layer_name);
+    cfg.layer_styles.insert(key, style);
+    let data_dir = state.data_dir.clone();
+    config::save(&data_dir, &cfg).map_err(|e| format!("保存配置失败: {}", e))?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -337,7 +376,9 @@ pub fn run() {
             bbox_area,
             load_annotations,
             save_annotations,
-            load_user_layer
+            load_user_layer,
+            get_layer_style,
+            set_layer_style
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

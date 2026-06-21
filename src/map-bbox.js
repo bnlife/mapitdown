@@ -7,6 +7,15 @@ import { clearAllCheckedLayers, refreshVisibleCheckedLayers, applyBboxCheckboxSt
 import { clearMeasureDist, clearMeasureArea } from './map-toolbar.js';
 import { updateBboxInfo } from './map-info.js';
 
+/** 把任意经度归一化到 [-180, 180)，保留跨日界线语义 */
+function normalizeLng(lng) {
+  // ((lng + 180) mod 360 + 360) mod 360 - 180
+  var n = ((lng + 180) % 360 + 360) % 360 - 180;
+  // 处理刚好等于 180 的情况，归到 -180 保持区间半开
+  if (n === 180) n = -180;
+  return n;
+}
+
 // ============================================
 // 框选交互（阶段6）
 // ============================================
@@ -71,6 +80,22 @@ export function initBboxInteraction() {
 
   // 鼠标移动
   document.addEventListener('mousemove', function(e) {
+    // 自愈：拖动状态还在但对应按键已释放（mouseup 漏触发，如鼠标在窗口外释放）
+    if (state.bboxDragging && (e.buttons & 2) === 0) {
+      // 右键已释放，补触发框选结束
+      state.bboxDragging = false;
+      finalizeBbox(mapContainer);
+      return;
+    }
+    if (state.bboxMoving && (e.buttons & 1) === 0) {
+      // 左键已释放，补触发移动结束
+      transition(BboxState.SETTLED, {onEnter: function(){
+        state.bboxMoving = false;
+        state.bboxMoveStart = null;
+        finalizeBbox(mapContainer);
+      }});
+      return;
+    }
     if (state.bboxDragging && state.bboxStartPx) {
       var rect = mapContainer.getBoundingClientRect();
       var curX = e.clientX - rect.left;
@@ -132,10 +157,12 @@ export function recalcBboxFromOverlay() {
 
   var topLeft = state.mapInstance.unproject([left, top]);
   var bottomRight = state.mapInstance.unproject([left + width, top + height]);
+  var tlLng = normalizeLng(topLeft.lng);
+  var brLng = normalizeLng(bottomRight.lng);
   state.currentBbox = [
-    Math.min(topLeft.lng, bottomRight.lng),
+    Math.min(tlLng, brLng),
     Math.min(topLeft.lat, bottomRight.lat),
-    Math.max(topLeft.lng, bottomRight.lng),
+    Math.max(tlLng, brLng),
     Math.max(topLeft.lat, bottomRight.lat)
   ];
   logger.info('[map] 画布移动后重算bbox:', state.currentBbox);
@@ -155,10 +182,12 @@ function finalizeBbox(mapContainer) {
   var topLeft = state.mapInstance.unproject([left, top]);
   var bottomRight = state.mapInstance.unproject([left + width, top + height]);
 
+  var tlLng = normalizeLng(topLeft.lng);
+  var brLng = normalizeLng(bottomRight.lng);
   state.currentBbox = [
-    Math.min(topLeft.lng, bottomRight.lng),
+    Math.min(tlLng, brLng),
     Math.min(topLeft.lat, bottomRight.lat),
-    Math.max(topLeft.lng, bottomRight.lng),
+    Math.max(tlLng, brLng),
     Math.max(topLeft.lat, bottomRight.lat)
   ];
 

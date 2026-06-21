@@ -204,7 +204,7 @@ fn bbox_filter() {
     let total = all.len();
 
     // 小区域 bbox（希腊附近）
-    let greece = Bbox::new(20.0, 36.0, 26.0, 42.0);
+    let greece = Bbox::new(20.0, 36.0, 26.0, 42.0).expect("合法bbox");
     let filtered: Vec<Feature> = all
         .into_iter()
         .filter(|f| geometry_intersects_bbox(&f.geometry, &greece))

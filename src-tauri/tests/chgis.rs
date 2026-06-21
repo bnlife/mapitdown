@@ -184,7 +184,7 @@ fn bbox_filter() {
     let total = all.len();
 
     // 小区域 bbox（中国中部 ~100-120E, 25-40N）
-    let china_central = Bbox::new(100.0, 25.0, 120.0, 40.0);
+    let china_central = Bbox::new(100.0, 25.0, 120.0, 40.0).expect("合法bbox");
     let filtered: Vec<Feature> = all
         .into_iter()
         .filter(|f| geometry_intersects_bbox(&f.geometry, &china_central))
