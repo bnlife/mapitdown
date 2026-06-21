@@ -91,7 +91,7 @@
 | TD-12 | geom | 任意多边形面积函数缺失（球面面积） | 已处理 @阶段5.5 | infra-体检批次B档C档-20260621.MD §TD-12 | 阶段8 |
 | TD-13 | model | 文本标注支持缺失：FeatureKind无文本类型+user_source未接入Tauri命令 | 未处理（前端标注功能已实现，但走annotations.geojson单文件+Marker，未接入FeatureKind/user_source模型） | infra-体检批次B档C档-20260621.MD §TD-13 | 阶段8 |
 | TD-14 | sources | AI识别架构扩展性：DataSource同步trait+不支持GeometryCollection+硬编码source映射 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-14 | 远期AI功能 |
-| TD-15 | geom | GeoJSON往返与导出参数：时期过滤两套+_feature_kind往返丢失+非Object properties+ExportConfig字段不足 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-15 | 阶段7+重构 |
+| TD-15 | geom | GeoJSON往返与导出参数：时期过滤两套+_feature_kind往返丢失+非Object properties+ExportConfig字段不足 | 部分处理 @待提交（C8+C9+C10已修，C7保留两套不合并） | infra-体检批次B档C档-20260621.MD §TD-15 | 阶段7+重构 |
 | TD-16 | frontend | 地图style无glyphs字体源，symbol layer文字不渲染（测距/测面积已改用DOM标签绕过，未来若需symbol layer显示文字需补glyphs） | 未处理 | — | 阶段8 |
 | TD-17 | geom | "坐标分量不足"校验在文件解析场景不可达（保留为深度防御，不修） | 未处理 | geom-坐标分量不足校验不可达-20260621.MD | 不修 |
 | TD-18 | sources | NE 110m 在线下载未实现，当前回退到 50m/10m | 未处理 | sources-ne110m在线下载未实现-20260621.MD | 阶段4b |

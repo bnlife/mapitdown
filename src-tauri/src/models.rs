@@ -154,6 +154,14 @@ pub struct ExportConfig {
     pub include_vector: bool,
     /// 是否输出 GeoJSON 备份。
     pub include_geojson: bool,
+    /// DPI（每英寸点数），默认 300，影响打印输出精度。
+    pub dpi: u32,
+    /// 比例尺分母（如 1000000 = 1:100万），由比例尺控件算出。
+    pub scale_denominator: Option<u64>,
+    /// 坐标系，目前固定 Web 墨卡托（EPSG:3857），将来可能支持地理坐标 EPSG:4326。
+    pub crs: String,
+    /// 输出格式：PNG / SVG / PDF（目前只做 PNG+SVG，PDF 远期）
+    pub output_format: String,
 }
 
 impl Default for ExportConfig {
@@ -163,6 +171,10 @@ impl Default for ExportConfig {
             height: 1024,
             include_vector: true,
             include_geojson: true,
+            dpi: 300,
+            scale_denominator: None,
+            crs: "EPSG:3857".to_string(),
+            output_format: "PNG".to_string(),
         }
     }
 }
@@ -264,5 +276,21 @@ mod tests {
         let b = Bbox::new(170.0, 25.0, -170.0, 30.0).expect("合法bbox");
         assert_eq!(b.min_lng, 170.0);
         assert_eq!(b.max_lng, -170.0);
+    }
+
+    // ========== TD-15 C10: ExportConfig 新字段默认值测试 ==========
+
+    #[test]
+    fn export_config_default_has_new_fields() {
+        let cfg = ExportConfig::default();
+        assert_eq!(cfg.dpi, 300);
+        assert_eq!(cfg.scale_denominator, None);
+        assert_eq!(cfg.crs, "EPSG:3857");
+        assert_eq!(cfg.output_format, "PNG");
+        // 原有字段不变
+        assert_eq!(cfg.width, 1024);
+        assert_eq!(cfg.height, 1024);
+        assert!(cfg.include_vector);
+        assert!(cfg.include_geojson);
     }
 }

@@ -404,7 +404,9 @@ fn value_to_geojson_id(val: Option<serde_json::Value>) -> Option<GeoJsonId> {
 }
 
 /// 把一个 geojson::Feature 翻译成本项目的 Feature。
-/// kind 默认 Normal（Territory 由数据源按 D4 规则额外打标记）。
+/// 读取 properties 中的 `_feature_kind` 字段还原 kind（C8 修复）：
+/// - "Territory" → FeatureKind::Territory
+/// - 其他或不存在 → FeatureKind::Normal
 pub fn geojson_feature_to_feature(
     gf: &geojson::Feature,
 ) -> Result<Feature, String> {
@@ -418,10 +420,15 @@ pub fn geojson_feature_to_feature(
         Some(map) => serde_json::Value::Object(map.clone()),
         None => serde_json::Value::Null,
     };
+    // C8: 从 properties 还原 _feature_kind（写入侧在 feature_to_geojson_feature）
+    let kind = match gf.properties.as_ref().and_then(|m| m.get("_feature_kind")) {
+        Some(serde_json::Value::String(s)) if s == "Territory" => FeatureKind::Territory,
+        _ => FeatureKind::Normal,
+    };
     Ok(Feature {
         geometry,
         properties,
-        kind: FeatureKind::Normal,
+        kind,
         id: geojson_id_to_value(gf.id.clone()),
     })
 }
@@ -472,8 +479,9 @@ pub fn geometry_to_geojson_geom(g: &Geometry) -> GeoJsonGeometry {
 }
 
 /// 本项目 Feature → geojson::Feature（可序列化为 GeoJSON 文本）。
-/// 注意：kind 不属于 GeoJSON 标准字段，存进 properties 的 `_feature_kind`，
-/// 反向翻译时不会自动还原（Territory 标记是数据源职责，往返纯几何/属性）。
+/// 注意：kind 不属于 GeoJSON 标准字段，存进 properties 的 `_feature_kind`；
+/// 反向翻译时由 geojson_feature_to_feature 自动还原（C8 修复）。
+/// 非 Object 的 properties 统一当空处理，不再包装（C9 修复）。
 pub fn feature_to_geojson_feature(f: &Feature) -> geojson::Feature {
     let mut gf = geojson::Feature {
         bbox: None,
@@ -482,16 +490,12 @@ pub fn feature_to_geojson_feature(f: &Feature) -> geojson::Feature {
         properties: None,
         foreign_members: None,
     };
-    // properties 原样放回；kind 作为内部标记附加，便于人工排查
+    // properties 原样放回；kind 作为内部标记附加，便于人工排查。
+    // C9: 非 Object 的 properties（数字、字符串、数组、布尔）统一当空 Map，
+    // 不再包 {value:...}，避免生成非标准 GeoJSON。
     let mut props = match &f.properties {
-        serde_json::Value::Null => serde_json::Map::new(),
         serde_json::Value::Object(m) => m.clone(),
-        _ => {
-            // 非 object 的 properties 包一层
-            let mut m = serde_json::Map::new();
-            m.insert("value".to_string(), f.properties.clone());
-            m
-        }
+        _ => serde_json::Map::new(),
     };
     let kind_str = match f.kind {
         FeatureKind::Normal => "Normal",
@@ -982,5 +986,78 @@ mod tests {
         // 反向翻译：id 应仍为 None
         let gf2 = feature_to_geojson_feature(&feature);
         assert_eq!(gf2.id, None);
+    }
+
+    // ---- TD-15 C8: _feature_kind 往返测试 ----
+
+    #[test]
+    fn feature_kind_roundtrip_territory() {
+        // 构造一个 Territory 的 Feature，存成 GeoJSON 再读回来，kind 不应丢失
+        let original = Feature {
+            geometry: Geometry::Point([10.0, 20.0]),
+            properties: serde_json::json!({"name": "Roman Empire"}),
+            kind: FeatureKind::Territory,
+            id: None,
+        };
+        let gf = feature_to_geojson_feature(&original);
+        // 验证 _feature_kind 写入了 properties
+        let props = gf.properties.as_ref().unwrap();
+        assert_eq!(
+            props.get("_feature_kind").and_then(|v| v.as_str()),
+            Some("Territory"),
+            "写入后 properties 应包含 _feature_kind=Territory"
+        );
+
+        // 读回来
+        let restored = geojson_feature_to_feature(&gf).unwrap();
+        assert_eq!(
+            restored.kind,
+            FeatureKind::Territory,
+            "往返后 kind 应仍为 Territory"
+        );
+    }
+
+    #[test]
+    fn feature_kind_roundtrip_normal() {
+        // 构造一个 Normal 的 Feature，往返后 kind 仍为 Normal
+        let original = Feature {
+            geometry: Geometry::Point([10.0, 20.0]),
+            properties: serde_json::json!({"name": "Athens"}),
+            kind: FeatureKind::Normal,
+            id: None,
+        };
+        let gf = feature_to_geojson_feature(&original);
+        let restored = geojson_feature_to_feature(&gf).unwrap();
+        assert_eq!(
+            restored.kind,
+            FeatureKind::Normal,
+            "往返后 kind 应仍为 Normal"
+        );
+    }
+
+    // ---- TD-15 C9: 非标准 properties 包装测试 ----
+
+    #[test]
+    fn non_object_properties_not_wrapped() {
+        // C9: properties 为数字时，生成的 GeoJSON 的 properties 不应包含 value 键
+        // （数字本身被丢弃，只剩后续附加的 _feature_kind）
+        let feature = Feature {
+            geometry: Geometry::Point([0.0, 0.0]),
+            properties: serde_json::json!(42),
+            kind: FeatureKind::Normal,
+            id: None,
+        };
+        let gf = feature_to_geojson_feature(&feature);
+        let props = gf.properties.as_ref().expect("properties 不应为 None");
+        // 不应包含 value 键（旧逻辑会包 {value: 42}）
+        assert!(!props.contains_key("value"), "不应包含 value 键，实际: {:?}", props);
+        // 原始值 42 不应出现
+        assert!(!props.contains_key("42"), "不应包含原始值");
+        // _feature_kind 是正常附加的，应该存在
+        assert_eq!(
+            props.get("_feature_kind").and_then(|v| v.as_str()),
+            Some("Normal"),
+            "_feature_kind 应正常附加"
+        );
     }
 }
