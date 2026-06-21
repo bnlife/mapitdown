@@ -61,7 +61,7 @@ pub fn parse_chgis_shapefile(
             Err(_) => continue,
         };
 
-        let properties = record_to_properties(&record);
+        let properties = super::record_to_properties(&record);
         let _ = (start_key, end_key); // 避免 unused 警告；时期过滤在 get_features 做
 
         features.push(Feature {
@@ -73,34 +73,6 @@ pub fn parse_chgis_shapefile(
     }
 
     Ok(features)
-}
-
-// ============================================================================
-// Record → properties（复用 natural_earth 的模式）
-// ============================================================================
-
-/// 把 dbase Record 转成 serde_json::Object。
-fn record_to_properties(record: &shapefile::dbase::Record) -> serde_json::Value {
-    use shapefile::dbase::FieldValue;
-
-    let mut map = serde_json::Map::new();
-
-    for (field_name, field_value) in record.as_ref().iter() {
-        let json_val = match field_value {
-            FieldValue::Character(Some(s)) => Some(serde_json::Value::String(s.clone())),
-            FieldValue::Numeric(Some(n)) => {
-                serde_json::Number::from_f64(*n).map(serde_json::Value::Number)
-            }
-            FieldValue::Logical(Some(b)) => Some(serde_json::Value::Bool(*b)),
-            _ => None,
-        };
-
-        if let Some(val) = json_val {
-            map.insert(field_name.clone(), val);
-        }
-    }
-
-    serde_json::Value::Object(map)
 }
 
 // ============================================================================

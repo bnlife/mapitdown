@@ -56,14 +56,18 @@ pub fn load_or_init(data_dir: &PathBuf) -> AppConfig {
         Ok(text) => match serde_json::from_str::<AppConfig>(&text) {
             Ok(cfg) => cfg,
             Err(e) => {
-                log::warn!("[config] 解析失败，用默认: {}", e);
+                log::warn!("[config] 配置解析失败，用默认（配置文件可能已损坏）: {}", e);
                 let def = AppConfig::default();
                 let _ = save(data_dir, &def);
                 def
             }
         },
-        Err(_) => {
-            log::info!("[config] 配置不存在，初始化默认（ArcGIS）");
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                log::info!("[config] 配置不存在，初始化默认（ArcGIS）");
+            } else {
+                log::warn!("[config] 配置读取失败，用默认: {}", e);
+            }
             let def = AppConfig::default();
             let _ = save(data_dir, &def);
             def

@@ -87,7 +87,7 @@
 | TD-8 | tile | 网络层三问题：无超时+旧缓存兜底未实现+失败类型不透明 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-8 | 发布前 |
 | TD-9 | infra | data_dir依赖编译时CARGO_MANIFEST_DIR路径 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-9 | 发布前 |
 | TD-10 | geom | 边界与测试批次：大文件全量解析+haversine对跖点NaN+大z溢出+空几何退化bbox+跨日界线/经度反序混淆+测试名不副实 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-10 | 相关功能阶段 |
-| TD-11 | 多类别 | 代码重复与错误处理：record_to_properties重复+config静默吞错误+path unwrap panic+UTF-8编码+缓存扩展名硬编码 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-11 | 重构阶段 |
+| TD-11 | 多类别 | 代码重复与错误处理：record_to_properties重复+config静默吞错误+path unwrap panic+UTF-8编码+缓存扩展名硬编码 | 部分处理 @待提交（B9+B10+B11已修，B12+B13不修） | infra-体检批次B档C档-20260621.MD §TD-11 | 重构阶段 |
 | TD-12 | geom | 任意多边形面积函数缺失（球面面积） | 已处理 @阶段5.5 | infra-体检批次B档C档-20260621.MD §TD-12 | 阶段8 |
 | TD-13 | model | 文本标注支持缺失：FeatureKind无文本类型+user_source未接入Tauri命令 | 已放弃（2026-06-21：文本是要素属性不是独立要素种类，画图图层用独立接口不走DataSource trait） | infra-体检批次B档C档-20260621.MD §TD-13 | 阶段8 |
 | TD-14 | sources | AI识别架构扩展性：DataSource同步trait+不支持GeometryCollection+硬编码source映射 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-14 | 远期AI功能 |

@@ -27,7 +27,7 @@ pub fn parse_ne_shapefile(path: &str, kind: FeatureKind) -> Result<Vec<Feature>,
             Err(_) => continue, // NullShape / Multipoint / Multipatch / 数据异常 → 跳过
         };
 
-        let properties = record_to_properties(&record);
+        let properties = super::record_to_properties(&record);
 
         features.push(Feature {
             geometry,
@@ -169,36 +169,6 @@ fn rings_to_polygons<T: HasXYPoint + Copy>(rings: &[shapefile::PolygonRing<T>]) 
         }
     }
     polygons
-}
-
-// ============================================================================
-// Record → properties（serde_json::Value::Object）
-// ============================================================================
-
-/// 把 dbase Record 转成 serde_json::Object。
-fn record_to_properties(record: &shapefile::dbase::Record) -> serde_json::Value {
-    use shapefile::dbase::FieldValue;
-
-    let mut map = serde_json::Map::new();
-
-    // Record 内部是 HashMap<String, FieldValue>，通过 AsRef 访问
-    for (field_name, field_value) in record.as_ref().iter() {
-        let json_val = match field_value {
-            FieldValue::Character(Some(s)) => Some(serde_json::Value::String(s.clone())),
-            FieldValue::Numeric(Some(n)) => {
-                serde_json::Number::from_f64(*n).map(serde_json::Value::Number)
-            }
-            FieldValue::Logical(Some(b)) => Some(serde_json::Value::Bool(*b)),
-            // Date / Character(None) / Numeric(None) / Logical(None) / 未知 → 跳过
-            _ => None,
-        };
-
-        if let Some(val) = json_val {
-            map.insert(field_name.clone(), val);
-        }
-    }
-
-    serde_json::Value::Object(map)
 }
 
 // ============================================================================

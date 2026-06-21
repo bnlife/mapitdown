@@ -552,19 +552,20 @@ mod tests {
     // ========== load_user_layer 测试 ==========
 
     #[test]
-    fn load_user_layer_success() {
+    fn load_user_layer_success() -> Result<(), String> {
         let fixtures_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap()
             .join("fixtures");
         let path = fixtures_dir.join("user_points_sample.geojson");
-        let result = load_user_layer(path.to_str().unwrap().to_string());
-        let json = result.expect("user_points_sample 应成功返回");
+        let path_str = path.to_str().ok_or_else(|| "测试路径应为合法 UTF-8".to_string())?;
+        let json = load_user_layer(path_str.to_string())?;
         assert!(json.contains("FeatureCollection"), "返回应包含 FeatureCollection");
         assert!(!json.is_empty(), "返回不应为空");
         let parsed: serde_json::Value = serde_json::from_str(&json).expect("返回应为合法 JSON");
         let features = parsed.get("features").expect("应有 features 字段").as_array().expect("features 应为数组");
         assert_eq!(features.len(), 154, "user_points_sample 应有 154 个要素");
+        Ok(())
     }
 
     #[test]
