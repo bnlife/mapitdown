@@ -15,6 +15,7 @@ import { initInfoOverlay, updateBboxInfo } from './map-info.js';
 import { initToolbar, initAnnotateInteraction, initMeasureDistInteraction, initMeasureAreaInteraction, initMeasureCircleInteraction, loadAnnotationsOnStart } from './map-toolbar.js';
 import { loadLayerCategories, bindPeriodSelectors, bindSectionToggles, bindUserLayerControls, layerState } from './map-layers.js';
 import { initMinimap } from './map-minimap.js';
+import styleEditor from './map-style-editor.js';
 
 const { invoke } = window.__TAURI__.core;
 
@@ -186,6 +187,7 @@ function hideOverlay() {
 function buildMapStyle() {
   return {
     version: 8,
+    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
     sources: {
       'tiles': {
         type: 'raster',
@@ -212,7 +214,8 @@ function initMap() {
       style: buildMapStyle(),
       center: [0, 20],
       zoom: 2,
-      attributionControl: false
+      attributionControl: false,
+      localIdeographFontFamily: '"Microsoft YaHei", "PingFang SC", sans-serif'
     });
 
     state.mapInstance.on('load', function() {
@@ -228,6 +231,7 @@ function initMap() {
       initMeasureCircleInteraction();
       loadAnnotationsOnStart();
       initMinimap();
+      styleEditor.init();
       state.mapInstance.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
 
       state.mapInstance.on('moveend', function() {

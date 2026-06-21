@@ -1,11 +1,13 @@
-// config.rs — JSON 配置仓库（阶段2）
-// 职责：读写 config.json，存当前图源 URL 模板。
+// config.rs — JSON 配置仓库（阶段2+6）
+// 职责：读写 config.json，存当前图源 URL 模板 + 图层样式覆盖。
 //
 // config.json 放在 Tauri app_data_dir（Windows: AppData\Roaming\com.mapitdown.app\）。
 // 首次读不到则用默认 ArcGIS。路径由 lib.rs 在启动时传入。
-// 结构：{ "tile_source": "https://server.arcgisonline.com/.../tile/{z}/{y}/{x}" }
+// 结构：{ "tile_source": "...", "layer_styles": { "ne:coastline": {...} } }
 
+use crate::style::LayerStyle;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// ArcGIS 地形阴影（与阶段1直连源站一致），作为默认图源。
@@ -15,12 +17,15 @@ pub const DEFAULT_TILE_SOURCE: &str =
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AppConfig {
     pub tile_source: String,
+    #[serde(default)]
+    pub layer_styles: HashMap<String, LayerStyle>,
 }
 
 impl Default for AppConfig {
     fn default() -> Self {
         AppConfig {
             tile_source: DEFAULT_TILE_SOURCE.to_string(),
+            layer_styles: HashMap::new(),
         }
     }
 }

@@ -38,12 +38,94 @@ export const LAYER_TYPE_MAP = {
   admin_1_states_provinces: 'fill',
 };
 
-// 各类型的默认 paint（全黑色）
+// 各类型的默认 paint（全黑色，fallback用）
 export const PAINT_DEFAULTS = {
   circle: { 'circle-color': '#000', 'circle-radius': 4 },
   line:  { 'line-color': '#000', 'line-width': 1.5 },
   fill:  { 'fill-color': '#000', 'fill-opacity': 0, 'fill-outline-color': '#000' },
 };
+
+// MapLibre layer type → GeoJSON geometry type（供样式编辑器右键菜单识别）
+const GEOM_TYPE_REVERSE = {
+  circle: 'Point',
+  line: 'LineString',
+  fill: 'Polygon',
+};
+
+// MapLibre layer type → Rust Geometry 变体名（传给后端 get_layer_style）
+const LAYER_GEOMETRY_MAP = {
+  circle: 'Point',
+  line: 'LineString',
+  fill: 'Polygon',
+};
+
+// ============================================
+// 样式缓存 & 后端样式获取
+// ============================================
+
+// 样式缓存：layerId → LayerStyle（从后端拿，避免重复请求）
+const styleCache = new Map();
+
+// 从后端拿图层样式（带缓存）
+async function fetchLayerStyle(source, layerName, geometryType) {
+  const cacheKey = source + ':' + layerName;
+  if (styleCache.has(cacheKey)) return styleCache.get(cacheKey);
+  const style = await invoke('get_layer_style', { source, layerName, geometryType });
+  styleCache.set(cacheKey, style);
+  return style;
+}
+
+// LayerStyle → MapLibre paint 属性
+function styleToPaint(style, layerType) {
+  if (layerType === 'circle' && style.point) {
+    return {
+      'circle-color': style.point.color,
+      'circle-radius': style.point.radius,
+    };
+  }
+  if (layerType === 'line' && style.line) {
+    return {
+      'line-color': style.line.color,
+      'line-width': style.line.width,
+    };
+  }
+  if (layerType === 'fill' && style.fill) {
+    return {
+      'fill-color': style.fill.fill_color,
+      'fill-opacity': 0,  // 画布上不填充（TD-7），fill_color 存着给将来SVG导出
+      'fill-outline-color': style.fill.outline_color,
+    };
+  }
+  // fallback 到旧硬编码
+  return PAINT_DEFAULTS[layerType];
+}
+
+// ============================================
+// 文本标签字段映射
+// ============================================
+
+// 图层名 → 文本标签字段名（从 properties 取）
+const LABEL_FIELD_MAP = {
+  // NE
+  admin_0_countries: 'NAME',
+  admin_1_states_provinces: 'name',
+  populated_places: 'NAME',
+  ports: 'name',
+  lakes: 'name',
+  rivers_lake_centerlines: 'name',
+  // 地中海
+  urban_areas: 'title',
+  regional_names: 'TITLE',
+  provinces: 'PROV_NAME',
+  // CHGIS
+  prefectures: 'NAME_CH',
+  counties: 'NAME_CH',
+  capitals_all: 'NAME_CH',
+  capitals_cnty: 'NAME_CH',
+  rivers: 'TOPONYM',
+};
+// 注意：coastline / walls / political_background / roads / aqueducts / canals 无 name 字段，不标注
+// 用户图层的 name 字段：优先 'name'，其次 'NAME'，再次 'title'
 
 // ============================================
 // 图层状态
@@ -87,7 +169,7 @@ function renderLayerPanel() {
   applyBboxCheckboxState();
 }
 
-/** 渲染单个板块的图层列表（两列复选框） */
+/** 渲染单个板块的图层列表 */
 function renderLayers(containerId, layers) {
   const container = document.getElementById(containerId);
   if (!container) return;
@@ -99,6 +181,11 @@ function renderLayers(containerId, layers) {
     const layerId = layer.source + ':' + layer.id;
     const div = document.createElement('div');
     div.className = 'layer-item';
+    div.dataset.source = layer.source;
+    div.dataset.layer = layer.id;
+    // 从 LAYER_TYPE_MAP 推导几何类型
+    const geomType = GEOM_TYPE_REVERSE[LAYER_TYPE_MAP[layer.id]] || 'Point';
+    div.dataset.geometry = geomType;
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -115,6 +202,27 @@ function renderLayers(containerId, layers) {
 
     div.appendChild(checkbox);
     div.appendChild(label);
+
+    // 齿轮图标按钮（hover 时显示，点击进样式编辑器）
+    const gearBtn = document.createElement('button');
+    gearBtn.className = 'layer-gear-btn';
+    gearBtn.type = 'button';
+    gearBtn.title = '编辑样式';
+    gearBtn.dataset.source = layer.source;
+    gearBtn.dataset.layer = layer.id;
+    gearBtn.dataset.geometry = geomType;
+    gearBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
+    gearBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const event = new CustomEvent('layer-gear-click', {
+        bubbles: true,
+        detail: { source: layer.source, layerName: layer.id, geometryType: geomType }
+      });
+      div.dispatchEvent(event);
+    });
+    div.appendChild(gearBtn);
+
     container.appendChild(div);
   });
 }
@@ -170,9 +278,14 @@ async function toggleLayer(layer, isChecked) {
         syncCheckboxUI(layerId, false);
         return;
       }
-      addUserMapLayer(layerId, cachedGeoJson);
-      layerState.checked.add(layerId);
-      logger.info('[map] 用户图层已添加:', layerId);
+      try {
+        await addUserMapLayer(layerId, cachedGeoJson);
+        layerState.checked.add(layerId);
+        logger.info('[map] 用户图层已添加:', layerId);
+      } catch (e) {
+        logger.error('[map] 添加用户图层失败:', layerId, e);
+        syncCheckboxUI(layerId, false);
+      }
       return;
     }
 
@@ -259,21 +372,44 @@ async function addMapLayer(layerId, source, category, period, bbox) {
       throw new Error('未知的图层类型: ' + category);
     }
 
+    // 从后端获取图层样式（带缓存，fallback 到 PAINT_DEFAULTS）
+    let style;
+    try {
+      const geometryType = LAYER_GEOMETRY_MAP[layerType];
+      style = await fetchLayerStyle(source, category, geometryType);
+    } catch (e) {
+      logger.warn('[map] 获取图层样式失败，使用默认样式:', layerId, e);
+      style = null;
+    }
+
+    const paint = style ? styleToPaint(style, layerType) : PAINT_DEFAULTS[layerType];
+
     state.mapInstance.addSource(layerId, { type: 'geojson', data: geojson });
     state.mapInstance.addLayer({
       id: layerId,
       type: layerType,
       source: layerId,
-      paint: PAINT_DEFAULTS[layerType],
+      paint: paint,
     });
     // fill-opacity=0 时整个 fill 图层不渲染，额外加 line 图层描边以显示多边形边界
     if (layerType === 'fill') {
+      const outlinePaint = (style && style.fill)
+        ? {
+            'line-color': style.fill.outline_color,
+            'line-width': style.fill.outline_width,
+          }
+        : PAINT_DEFAULTS.line;
       state.mapInstance.addLayer({
         id: layerId + ':outline',
         type: 'line',
         source: layerId,
-        paint: PAINT_DEFAULTS.line,
+        paint: outlinePaint,
       });
+    }
+
+    // 叠加文本标签图层（有 name 字段且 style.text 存在时）
+    if (style) {
+      addLabelLayer(layerId, source, category, style);
     }
   } catch (e) {
     throw e;
@@ -287,6 +423,9 @@ function removeMapLayer(layerId) {
   try {
     if (state.mapInstance.getLayer(layerId + ':outline')) {
       state.mapInstance.removeLayer(layerId + ':outline');
+    }
+    if (state.mapInstance.getLayer(layerId + ':label')) {
+      state.mapInstance.removeLayer(layerId + ':label');
     }
     if (state.mapInstance.getLayer(layerId)) {
       state.mapInstance.removeLayer(layerId);
@@ -478,6 +617,97 @@ export function onBboxCleared() {
 }
 
 // ============================================
+// 文本标签图层
+// ============================================
+
+/**
+ * 叠加文本标签图层（symbol layer）
+ * 在几何图层上方叠加，显示 name 字段文本
+ * @param {string} layerId - 图层ID（如 "ne:admin_0_countries"）
+ * @param {string} source - 数据源名（"ne"/"mediterranean"/"chgis"/"user"）
+ * @param {string} category - 图层类别名（如 "admin_0_countries"）
+ * @param {object} style - 后端返回的 LayerStyle
+ */
+function addLabelLayer(layerId, source, category, style) {
+  // 查找文本标签字段名
+  const labelField = LABEL_FIELD_MAP[category] || (source === 'user' ? 'name' : null);
+  if (!labelField || !style.text) return;
+  
+  state.mapInstance.addLayer({
+    id: layerId + ':label',
+    type: 'symbol',
+    source: layerId,
+    layout: {
+      'text-field': ['get', labelField],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': style.text.font_size,
+      'text-anchor': 'center',
+      'text-offset': [0, 0],
+      'text-allow-overlap': false,
+      'visibility': style.text.enabled ? 'visible' : 'none',  // 默认关
+    },
+    paint: {
+      'text-color': style.text.color,
+      'text-halo-color': '#ffffff',
+      'text-halo-width': 1,
+    },
+    minzoom: 3,  // 缩放<3 不显示标签，省内存
+  });
+}
+
+/**
+ * 切换文本标签显示（样式编辑器调）
+ * @param {string} layerId - 图层ID（如 "ne:admin_0_countries"）
+ * @param {boolean} visible - 是否显示
+ */
+export function setLabelVisibility(layerId, visible) {
+  const labelLayerId = layerId + ':label';
+  if (!state.mapInstance.getLayer(labelLayerId)) return;
+  state.mapInstance.setLayoutProperty(labelLayerId, 'visibility', visible ? 'visible' : 'none');
+}
+
+/**
+ * 实时更新图层样式（样式编辑器调）
+ * @param {string} source - 数据源名
+ * @param {string} layerName - 图层类别名
+ * @param {string} layerType - MapLibre 图层类型（"circle"/"line"/"fill"）
+ * @param {object} style - LayerStyle 对象
+ */
+export function updateLayerStyle(source, layerName, layerType, style) {
+  const layerId = source + ':' + layerName;
+  const paint = styleToPaint(style, layerType);
+  
+  // 更新几何图层 paint
+  if (state.mapInstance.getLayer(layerId)) {
+    for (const [key, val] of Object.entries(paint)) {
+      state.mapInstance.setPaintProperty(layerId, key, val);
+    }
+  }
+  
+  // 更新 outline line（fill 图层）
+  if (layerType === 'fill' && style.fill) {
+    const outlineId = layerId + ':outline';
+    if (state.mapInstance.getLayer(outlineId)) {
+      state.mapInstance.setPaintProperty(outlineId, 'line-color', style.fill.outline_color);
+      state.mapInstance.setPaintProperty(outlineId, 'line-width', style.fill.outline_width);
+    }
+  }
+  
+  // 更新文本标签
+  if (style.text) {
+    const labelId = layerId + ':label';
+    if (state.mapInstance.getLayer(labelId)) {
+      state.mapInstance.setLayoutProperty(labelId, 'text-size', style.text.font_size);
+      state.mapInstance.setPaintProperty(labelId, 'text-color', style.text.color);
+      state.mapInstance.setLayoutProperty(labelId, 'visibility', style.text.enabled ? 'visible' : 'none');
+    }
+  }
+  
+  // 更新缓存
+  styleCache.set(source + ':' + layerName, style);
+}
+
+// ============================================
 // 用户图层管理
 // ============================================
 
@@ -486,26 +716,51 @@ export function onBboxCleared() {
  * @param {string} layerId - 图层ID（如 "user:0 爱琴海沿岸城邦"）
  * @param {object} geojson - FeatureCollection对象
  */
-function addUserMapLayer(layerId, geojson) {
+async function addUserMapLayer(layerId, geojson) {
   // 检测几何类型
   const layerType = detectGeoJsonType(geojson);
   
+  // 从后端获取用户图层样式（带缓存，fallback 到 PAINT_DEFAULTS）
+  let style;
+  try {
+    const geometryType = LAYER_GEOMETRY_MAP[layerType];
+    // 用户图层的 category 是 layerId 中冒号后的部分
+    const category = layerId.split(':').slice(1).join(':');
+    style = await fetchLayerStyle('user', category, geometryType);
+  } catch (e) {
+    logger.warn('[map] 获取用户图层样式失败，使用默认样式:', layerId, e);
+    style = null;
+  }
+
+  const paint = style ? styleToPaint(style, layerType) : PAINT_DEFAULTS[layerType];
+
   state.mapInstance.addSource(layerId, { type: 'geojson', data: geojson });
   state.mapInstance.addLayer({
     id: layerId,
     type: layerType,
     source: layerId,
-    paint: PAINT_DEFAULTS[layerType],
+    paint: paint,
   });
   
   // fill-opacity=0 时整个 fill 图层不渲染，额外加 line 图层描边以显示多边形边界
   if (layerType === 'fill') {
+    const outlinePaint = (style && style.fill)
+      ? {
+          'line-color': style.fill.outline_color,
+          'line-width': style.fill.outline_width,
+        }
+      : PAINT_DEFAULTS.line;
     state.mapInstance.addLayer({
       id: layerId + ':outline',
       type: 'line',
       source: layerId,
-      paint: PAINT_DEFAULTS.line,
+      paint: outlinePaint,
     });
+  }
+
+  // 叠加文本标签图层（用户图层优先 name 字段）
+  if (style) {
+    addLabelLayer(layerId, 'user', layerId.split(':').slice(1).join(':'), style);
   }
 }
 
@@ -557,6 +812,9 @@ function renderUserLayers() {
     const layerId = layer.source + ':' + layer.id;
     const div = document.createElement('div');
     div.className = 'layer-item';
+    div.dataset.source = layer.source;
+    div.dataset.layer = layer.id;
+    div.dataset.geometry = layer.geometryType || 'Point';
 
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
@@ -573,6 +831,27 @@ function renderUserLayers() {
 
     div.appendChild(checkbox);
     div.appendChild(label);
+
+    // 齿轮图标按钮（hover 时显示，点击进样式编辑器）
+    const gearBtn = document.createElement('button');
+    gearBtn.className = 'layer-gear-btn';
+    gearBtn.type = 'button';
+    gearBtn.title = '编辑样式';
+    gearBtn.dataset.source = layer.source;
+    gearBtn.dataset.layer = layer.id;
+    gearBtn.dataset.geometry = layer.geometryType || 'Point';
+    gearBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>';
+    gearBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const event = new CustomEvent('layer-gear-click', {
+        bubbles: true,
+        detail: { source: layer.source, layerName: layer.id, geometryType: layer.geometryType || 'Point' }
+      });
+      div.dispatchEvent(event);
+    });
+    div.appendChild(gearBtn);
+
     container.appendChild(div);
   });
 }
@@ -615,12 +894,16 @@ async function handleUserLayerFileLoad(files) {
       // 缓存GeoJSON数据
       layerState.userGeoJsonCache.set(layerId, geojson);
       
+      // 检测几何类型并存储
+      const detectedType = detectGeoJsonType(geojson);
+      
       // 添加到图层列表
       layerState.categories.user.push({
         source: 'user',
         id: layerName,
         label: layerName,
         filtered: false,
+        geometryType: GEOM_TYPE_REVERSE[detectedType] || 'Point',
       });
       
       successCount++;
@@ -679,3 +962,9 @@ export function bindUserLayerControls() {
     });
   }
 }
+
+// ============================================
+// 导出：供样式编辑器等模块调用
+// ============================================
+
+export { fetchLayerStyle, LAYER_GEOMETRY_MAP };

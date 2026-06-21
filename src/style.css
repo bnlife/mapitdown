@@ -1,3 +1,17 @@
+:root {
+  --bg-chrome: #1e1e1e;       /* 菜单栏、左右面板、样式工具条背景 */
+  --bg-panel: #252526;        /* 可滚动面板主体、折叠面板 body */
+  --bg-surface: #2d2d30;      /* 输入框、按钮、tab 默认态、右键菜单 */
+  --bg-hover: #3c3c3c;        /* 按钮 hover、图层项 hover、菜单项 hover */
+  --bg-active: #094771;       /* 选中/激活态 */
+  --border-default: #3c3c3c;  /* 所有分隔线、边框 */
+  --border-active: #007acc;   /* 焦点、激活轮廓 */
+  --text-primary: #e0e0e0;    /* 主要文字 */
+  --text-secondary: #a0a0a0;  /* 提示、placeholder、未激活 tab */
+  --accent: #007acc;          /* 主操作色、active 图标 */
+  --accent-hover: #0098ff;    /* 主操作 hover */
+}
+
 html, body {
     margin: 0;
     padding: 0;
@@ -6,6 +20,7 @@ html, body {
     overflow: hidden;
     display: flex;
     flex-direction: column;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
 }
 
 /* 菜单栏：顶部一行 */
@@ -16,31 +31,327 @@ html, body {
     align-items: center;
     gap: 12px;
     padding: 0 12px;
-    background: #2b2b2b;
-    border-bottom: 1px solid #1a1a1a;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg-chrome);
+    border-bottom: 1px solid var(--border-default);
     font-size: 13px;
-    color: #ccc;
+    color: var(--text-primary);
     z-index: 10000;
 }
 
 #menubar button {
     padding: 3px 12px;
-    background: #3a3a3a;
-    color: #eee;
-    border: 1px solid #555;
-    border-radius: 3px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
     cursor: pointer;
     font-size: 13px;
 }
 
 #menubar button:hover {
-    background: #4a4a4a;
+    background: var(--bg-hover);
 }
 
 .menu-hint {
-    color: #888;
+    color: var(--text-secondary);
     font-size: 12px;
+}
+
+/* ---- 顶部样式工具条 ---- */
+#style-toolbar {
+    height: 40px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    background: var(--bg-chrome);
+    border-bottom: 1px solid var(--border-default);
+    gap: 8px;
+    overflow-x: auto;
+}
+
+#style-editor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#style-editor.disabled .style-editor-icon {
+  opacity: 0.5;
+}
+
+/* 样式编辑器图标按钮 */
+.style-editor-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.style-editor-icon:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+#style-editor:not(.disabled) .style-editor-icon {
+  background: var(--bg-active);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* 编辑器 body（默认隐藏，expanded 时显示） */
+.style-editor-body {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+#style-editor.expanded .style-editor-body {
+  display: flex;
+}
+
+.style-tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.style-tab {
+  padding: 4px 10px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.style-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.style-tab.active {
+  background: var(--bg-active);
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.style-tab.hidden {
+  display: none;
+}
+
+.style-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.style-panel {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.style-panel.active {
+  display: flex;
+}
+
+.style-panel label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.control-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-family: inherit;
+  margin-right: 2px;
+}
+
+.style-panel input[type="number"] {
+  width: 50px;
+  padding: 2px 4px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.style-panel input[type="checkbox"] {
+  cursor: pointer;
+  width: 14px;
+  height: 14px;
+}
+
+#style-target-name {
+  color: var(--text-secondary);
+  font-size: 12px;
+  margin-left: 8px;
+  padding: 2px 8px;
+  background: var(--bg-surface);
+  border-radius: 4px;
+  border-left: 2px solid var(--border-default);
+}
+
+#style-editor:not(.disabled) #style-target-name {
+  background: var(--bg-active);
+  border-left-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.color-swatch {
+  display: inline-block;
+  width: 24px;
+  height: 18px;
+  border: 1px solid var(--border-default);
+  border-radius: 3px;
+  cursor: pointer;
+  vertical-align: middle;
+  background: #000;
+}
+
+.color-swatch:hover {
+  border-color: var(--accent);
+}
+
+/* 颜色选择器弹出面板 */
+#color-picker-panel {
+  padding: 10px;
+  min-width: 200px;
+}
+
+.color-picker-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.color-picker-presets {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+
+.preset-color {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border-default);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.preset-color:hover {
+  border-color: var(--accent);
+  transform: scale(1.1);
+}
+
+.preset-color.selected {
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 1px var(--bg-surface) inset;
+}
+
+.color-picker-hex-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hex-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-family: inherit;
+}
+
+.hex-input {
+  flex: 1;
+  padding: 4px 6px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: monospace;
+}
+
+.hex-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.color-picker-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+#color-picker-cancel,
+#color-picker-confirm {
+  padding: 5px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  font-family: inherit;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+#color-picker-cancel:hover {
+  background: var(--bg-hover);
+}
+
+#color-picker-confirm {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+#color-picker-confirm:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+#style-toolbar-spacer {
+    flex: 1;
+}
+
+/* ---- 右键菜单 ---- */
+.context-menu {
+    position: fixed;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    padding: 4px 0;
+    z-index: 10000;
+    min-width: 120px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.context-menu-item {
+    padding: 6px 16px;
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.context-menu-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
 }
 
 /* 主内容区：左侧面板 + 地图 */
@@ -55,17 +366,20 @@ html, body {
 #layer-panel {
     width: 240px;
     flex-shrink: 0;
-    background: #fff;
-    border-right: 1px solid #e0e0e0;
+    background: var(--bg-chrome);
+    border-right: 1px solid var(--border-default);
     overflow-y: auto;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
     font-size: 13px;
-    color: #1a1a1a;
+    color: var(--text-primary);
 }
+
+#layer-panel::-webkit-scrollbar { width: 8px; }
+#layer-panel::-webkit-scrollbar-track { background: var(--bg-panel); }
+#layer-panel::-webkit-scrollbar-thumb { background: var(--bg-hover); border-radius: 4px; }
 
 /* 折叠板块 */
 .panel-section {
-    border-bottom: 1px solid #e0e0e0;
+    border-bottom: 1px solid var(--border-default);
 }
 
 .section-header {
@@ -77,11 +391,11 @@ html, body {
     user-select: none;
     font-weight: 600;
     font-size: 13px;
-    background: #fafafa;
+    background: var(--bg-surface);
 }
 
 .section-header:hover {
-    background: #f0f0f0;
+    background: var(--bg-hover);
 }
 
 .section-icon {
@@ -96,7 +410,7 @@ html, body {
 }
 
 .section-body {
-    /* 由 JS 控制显隐 */
+    background: var(--bg-panel);
 }
 
 /* 时期选择行 */
@@ -105,12 +419,12 @@ html, body {
     align-items: center;
     gap: 4px;
     padding: 6px 10px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--border-default);
     font-size: 12px;
 }
 
 .period-row label {
-    color: #666;
+    color: var(--text-secondary);
     font-size: 12px;
     white-space: nowrap;
 }
@@ -118,35 +432,73 @@ html, body {
 .period-row input[type="number"] {
     width: 56px;
     padding: 2px 4px;
-    border: 1px solid #ccc;
-    border-radius: 2px;
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
     font-size: 12px;
     text-align: right;
+    background: var(--bg-surface);
+    color: var(--text-primary);
 }
 
 .period-row select {
     flex: 1;
     min-width: 0;
     padding: 2px 4px;
-    border: 1px solid #ccc;
-    border-radius: 2px;
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
     font-size: 12px;
-    background: #fff;
+    background: var(--bg-surface);
+    color: var(--text-primary);
 }
 
-/* 图层复选框网格（两列） */
+/* 图层列表（文件列表样式，一行一个） */
 .layer-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px 4px;
-    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 4px 0;
 }
 
 .layer-item {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
+    padding: 4px 10px;
     font-size: 12px;
+    cursor: default;
+    position: relative;
+}
+
+.layer-item:hover {
+    background: var(--bg-hover);
+}
+
+/* 齿轮图标按钮 */
+.layer-gear-btn {
+  display: none;
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: 3px;
+  align-items: center;
+  justify-content: center;
+}
+
+.layer-gear-btn:hover {
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+
+.layer-item:hover .layer-gear-btn {
+  display: flex;
 }
 
 .layer-item input[type="checkbox"] {
@@ -160,13 +512,13 @@ html, body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: #333;
+    color: var(--text-primary);
 }
 
 /* 用户导入占位 */
 .placeholder-text {
     padding: 12px 10px;
-    color: #999;
+    color: var(--text-secondary);
     font-size: 12px;
     text-align: center;
 }
@@ -174,23 +526,23 @@ html, body {
 /* 用户图层控制 */
 .user-layer-controls {
     padding: 6px 10px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 1px solid var(--border-default);
 }
 
 .load-layer-btn {
     width: 100%;
     padding: 6px 12px;
-    background: #f5f5f5;
-    border: 1px solid #ddd;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
     border-radius: 4px;
     cursor: pointer;
     font-size: 12px;
-    color: #333;
+    color: var(--text-primary);
     text-align: center;
 }
 
 .load-layer-btn:hover {
-    background: #e8e8e8;
+    background: var(--bg-hover);
 }
 
 /* ---- 地图容器 ---- */
@@ -206,8 +558,8 @@ html, body {
 #toolbar {
     width: 40px;
     flex-shrink: 0;
-    background: #fff;
-    border-left: 1px solid #e8e8e8;
+    background: var(--bg-chrome);
+    border-left: 1px solid var(--border-default);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -224,23 +576,24 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 7px;
-    color: #5f6368;
+    border-radius: 6px;
+    color: var(--text-secondary);
     transition: background 0.15s ease, color 0.15s ease;
 }
 
 .tool-btn:hover {
-    background: #f1f3f4;
-    color: #1f1f1f;
+    background: var(--bg-hover);
+    color: var(--text-primary);
 }
 
 .tool-btn.active {
-    background: #e8f0fe;
-    color: #1a73e8;
+    background: var(--bg-active);
+    color: var(--accent);
 }
 
 .tool-btn.active:hover {
-    background: #dce7fc;
+    background: var(--bg-active);
+    color: var(--accent-hover);
 }
 
 /* 清空标注按钮：与工具按钮同款尺寸/圆角，但更弱化的描边色 */
@@ -253,14 +606,14 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 7px;
-    color: #9aa0a6;
+    border-radius: 6px;
+    color: var(--text-secondary);
     transition: background 0.15s ease, color 0.15s ease;
 }
 
 .clear-btn:hover {
-    background: #fce8e6;
-    color: #d93025;
+    background: rgba(220, 50, 47, 0.2);
+    color: #f44336;
 }
 
 /* 框选覆盖层 */
@@ -268,8 +621,8 @@ html, body {
     position: absolute;
     display: none;
     pointer-events: none;
-    background: rgba(0, 100, 255, 0.15);
-    border: 2px solid #0064ff;
+    background: rgba(0, 122, 204, 0.15);
+    border: 2px solid var(--accent);
     z-index: 10;
 }
 
@@ -279,12 +632,11 @@ html, body {
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    background: rgba(0, 100, 255, 0.85);
+    background: rgba(0, 122, 204, 0.85);
     color: #fff;
     padding: 6px 14px;
     border-radius: 4px;
     font-size: 13px;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     white-space: nowrap;
     display: none;
     pointer-events: none;
@@ -315,8 +667,7 @@ html, body {
     backdrop-filter: blur(8px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 0;
-    color: #f1f3f4;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    color: var(--text-primary);
     font-size: 11px;
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
@@ -357,14 +708,14 @@ html, body {
 .scale-bar-control .scale-bar::after {
     content: '';
     width: 2px;
-    background: #f1f3f4;
+    background: var(--text-primary);
 }
 
 .scale-bar-control .scale-bar > span {
     display: block;
     height: 2px;
     align-self: center;
-    background: #f1f3f4;
+    background: var(--text-primary);
     flex: 0 0 auto;
 }
 
@@ -378,7 +729,7 @@ html, body {
     height: 135px;           /* 2:1 宽高比，对应等距矩形投影 */
     border-radius: 4px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid var(--border-default);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     z-index: 200;
     cursor: pointer;
@@ -399,8 +750,8 @@ html, body {
 /* 蓝色视口选框：跟随主画布视口实时变化，尺寸按比例缩放 */
 #minimap-box {
     position: absolute;
-    background: rgba(59, 130, 246, 0.25);
-    border: 1.5px solid rgba(59, 130, 246, 0.9);
+    background: rgba(0, 122, 204, 0.25);
+    border: 1.5px solid var(--accent);
     pointer-events: none;    /* 不拦点击 */
     box-sizing: border-box;
     transition: width 0.1s ease, height 0.1s ease, left 0.1s ease, top 0.1s ease;
@@ -412,15 +763,14 @@ html, body {
     pointer-events: none;
     z-index: 10;
     transform: translate(-50%, -50%);
-    background: #fff;
-    color: #e63946;
-    border: 1.5px solid #e63946;
+    background: var(--bg-surface);
+    color: #f44336;
+    border: 1.5px solid #f44336;
     border-radius: 4px;
     padding: 2px 6px;
     font-size: 12px;
-    font-family: system-ui, -apple-system, sans-serif;
     white-space: nowrap;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 /* ---- 状态覆盖层 ---- */
@@ -436,7 +786,6 @@ html, body {
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 #status-box {

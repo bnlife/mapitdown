@@ -12,6 +12,65 @@
         <button id="btn-switch-source">切换图源</button>
         <span class="menu-hint">当前图源在 Rust config.json，点此修改</span>
     </div>
+    <div id="style-toolbar">
+      <!-- 左：样式编辑器（常驻，默认 disabled） -->
+      <div id="style-editor" class="disabled">
+        <button id="style-editor-icon" class="style-editor-icon" type="button" title="样式编辑器">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
+            <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
+            <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
+            <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+          </svg>
+        </button>
+        <div class="style-editor-body">
+          <div class="style-tabs">
+            <button class="style-tab" data-tab="point" type="button">点</button>
+            <button class="style-tab" data-tab="line" type="button">线</button>
+            <button class="style-tab" data-tab="fill" type="button">面</button>
+            <button class="style-tab" data-tab="text" type="button">文本</button>
+          </div>
+          <div class="style-controls">
+            <!-- 点控件 -->
+            <div class="style-panel" data-panel="point">
+              <span class="control-label">颜色</span>
+              <span class="color-swatch" id="swatch-point-color" data-target="style-point-color"></span>
+              <input type="color" id="style-point-color" style="display:none">
+              <label>半径 <input type="number" id="style-point-radius" min="1" max="20" step="0.5" value="4">px</label>
+            </div>
+            <!-- 线控件 -->
+            <div class="style-panel" data-panel="line">
+              <span class="control-label">颜色</span>
+              <span class="color-swatch" id="swatch-line-color" data-target="style-line-color"></span>
+              <input type="color" id="style-line-color" style="display:none">
+              <label>线宽 <input type="number" id="style-line-width" min="0.5" max="10" step="0.5" value="1.5">px</label>
+            </div>
+            <!-- 面控件 -->
+            <div class="style-panel" data-panel="fill">
+              <span class="control-label">填充色</span>
+              <span class="color-swatch" id="swatch-fill-color" data-target="style-fill-color"></span>
+              <input type="color" id="style-fill-color" style="display:none">
+              <span class="control-label">描边色</span>
+              <span class="color-swatch" id="swatch-fill-outline" data-target="style-fill-outline"></span>
+              <input type="color" id="style-fill-outline" style="display:none">
+              <label>描边宽 <input type="number" id="style-fill-width" min="0.5" max="10" step="0.5" value="1">px</label>
+            </div>
+            <!-- 文本控件 -->
+            <div class="style-panel" data-panel="text">
+              <span class="control-label">颜色</span>
+              <span class="color-swatch" id="swatch-text-color" data-target="style-text-color"></span>
+              <input type="color" id="style-text-color" style="display:none">
+              <label>字号 <input type="number" id="style-text-size" min="8" max="32" step="1" value="12">px</label>
+              <label><input type="checkbox" id="style-text-enabled"> 显示标签</label>
+            </div>
+          </div>
+          <span id="style-target-name">未选中图层</span>
+        </div>
+      </div>
+      <!-- 右：预留未来扩展（导航三件套等），现在空着 -->
+      <div id="style-toolbar-spacer"></div>
+    </div>
     <div id="main-content">
         <div id="layer-panel">
             <!-- Natural Earth 板块 -->
@@ -129,6 +188,39 @@
     </div>
     <div id="status-overlay">
         <div id="status-box" class="status-info">正在加载地图...</div>
+    </div>
+    <div id="layer-context-menu" class="context-menu" style="display:none">
+      <div class="context-menu-item" data-action="edit-style">编辑样式</div>
+    </div>
+    <div id="color-picker-panel" class="context-menu" style="display:none">
+      <div class="color-picker-content">
+        <div class="color-picker-presets">
+          <span class="preset-color" data-color="#000000" style="background:#000"></span>
+          <span class="preset-color" data-color="#ffffff" style="background:#fff"></span>
+          <span class="preset-color" data-color="#e04a4a" style="background:#e04a4a"></span>
+          <span class="preset-color" data-color="#3b7dd8" style="background:#3b7dd8"></span>
+          <span class="preset-color" data-color="#2e86c1" style="background:#2e86c1"></span>
+          <span class="preset-color" data-color="#8b6914" style="background:#8b6914"></span>
+          <span class="preset-color" data-color="#c0392b" style="background:#c0392b"></span>
+          <span class="preset-color" data-color="#d4845a" style="background:#d4845a"></span>
+          <span class="preset-color" data-color="#8b7355" style="background:#8b7355"></span>
+          <span class="preset-color" data-color="#a89878" style="background:#a89878"></span>
+          <span class="preset-color" data-color="#d4c5a9" style="background:#d4c5a9"></span>
+          <span class="preset-color" data-color="#7f8c8d" style="background:#7f8c8d"></span>
+          <span class="preset-color" data-color="#95a5a6" style="background:#95a5a6"></span>
+          <span class="preset-color" data-color="#bdc3c7" style="background:#bdc3c7"></span>
+          <span class="preset-color" data-color="#333333" style="background:#333"></span>
+          <span class="preset-color" data-color="#007acc" style="background:#007acc"></span>
+        </div>
+        <div class="color-picker-hex-row">
+          <label class="hex-label">HEX</label>
+          <input type="text" id="color-picker-hex" class="hex-input" value="#000000" maxlength="7">
+        </div>
+        <div class="color-picker-actions">
+          <button id="color-picker-cancel" type="button">取消</button>
+          <button id="color-picker-confirm" type="button">确定</button>
+        </div>
+      </div>
     </div>
     <script src="maplibre-gl.js"></script>
     <script type="module" src="map.js"></script>
