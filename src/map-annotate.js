@@ -5,6 +5,112 @@ import * as logger from './logger.js';
 import { state } from './map.js';
 
 // ============================================
+// 自定义弹窗
+// ============================================
+
+/** 创建/复用弹窗 DOM，返回 { overlay, input, confirmBtn, cancelBtn } */
+function getDialog() {
+  var existing = document.getElementById('annotate-dialog-overlay');
+  if (existing) existing.remove();
+
+  var overlay = document.createElement('div');
+  overlay.className = 'annotate-overlay';
+  overlay.id = 'annotate-dialog-overlay';
+
+  var dialog = document.createElement('div');
+  dialog.className = 'annotate-dialog';
+
+  var label = document.createElement('div');
+  label.className = 'dialog-label';
+
+  var input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'annotate-dialog-input';
+
+  var actions = document.createElement('div');
+  actions.className = 'dialog-actions';
+
+  var cancelBtn = document.createElement('button');
+  cancelBtn.className = 'dialog-btn';
+  cancelBtn.textContent = '取消';
+  cancelBtn.type = 'button';
+
+  var confirmBtn = document.createElement('button');
+  confirmBtn.className = 'dialog-btn primary';
+  confirmBtn.textContent = '确定';
+  confirmBtn.type = 'button';
+
+  actions.appendChild(cancelBtn);
+  actions.appendChild(confirmBtn);
+  dialog.appendChild(label);
+  dialog.appendChild(input);
+  dialog.appendChild(actions);
+  overlay.appendChild(dialog);
+  document.body.appendChild(overlay);
+
+  return { overlay, dialog, label, input, confirmBtn, cancelBtn };
+}
+
+/** 弹出文本输入框，返回 Promise<string|null> */
+function showTextDialog(message, defaultValue) {
+  return new Promise(function(resolve) {
+    var el = getDialog();
+    el.label.textContent = message;
+    el.input.placeholder = '输入标注内容';
+    el.input.value = defaultValue || '';
+    el.input.focus();
+    el.input.select();
+
+    function cleanup(result) {
+      el.overlay.remove();
+      resolve(result);
+    }
+
+    el.confirmBtn.addEventListener('click', function() {
+      cleanup(el.input.value);
+    });
+    el.cancelBtn.addEventListener('click', function() {
+      cleanup(null);
+    });
+    el.overlay.addEventListener('mousedown', function(e) {
+      if (e.target === el.overlay) cleanup(null);
+    });
+    el.input.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') cleanup(el.input.value);
+      if (e.key === 'Escape') cleanup(null);
+    });
+  });
+}
+
+/** 弹出确认框，返回 Promise<boolean> */
+function showConfirmDialog(message) {
+  return new Promise(function(resolve) {
+    var el = getDialog();
+    el.input.style.display = 'none';
+    el.label.textContent = message;
+
+    function cleanup(result) {
+      el.overlay.remove();
+      resolve(result);
+    }
+
+    el.confirmBtn.addEventListener('click', function() {
+      cleanup(true);
+    });
+    el.cancelBtn.addEventListener('click', function() {
+      cleanup(false);
+    });
+    el.overlay.addEventListener('mousedown', function(e) {
+      if (e.target === el.overlay) cleanup(false);
+    });
+    el.input.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') cleanup(true);
+      if (e.key === 'Escape') cleanup(false);
+    });
+  });
+}
+
+// ============================================
 // 文本标注工具
 // ============================================
 
@@ -40,18 +146,20 @@ function createAnnotation(lng, lat, text) {
   el.addEventListener('contextmenu', function(e) {
     e.preventDefault();
     e.stopPropagation();
-    var edit = confirm('编辑还是删除？\n\n确定 = 编辑\n取消 = 删除');
-    if (edit) {
-      var newText = prompt('输入新文本：', ann.text);
-      if (newText !== null && newText.trim() !== '') {
-        ann.text = newText.trim();
-        el.querySelector('.annotation-label').textContent = ann.text;
+    showConfirmDialog('删除此标注？').then(function(ok) {
+      if (ok) {
+        marker.remove();
+        var idx = state.annotations.indexOf(ann);
+        if (idx !== -1) state.annotations.splice(idx, 1);
+      } else {
+        showTextDialog('编辑标注：', ann.text).then(function(newText) {
+          if (newText !== null && newText.trim() !== '') {
+            ann.text = newText.trim();
+            el.querySelector('.annotation-label').textContent = ann.text;
+          }
+        });
       }
-    } else {
-      marker.remove();
-      var idx = state.annotations.indexOf(ann);
-      if (idx !== -1) state.annotations.splice(idx, 1);
-    }
+    });
   });
 
   state.annotations.push(ann);
@@ -74,15 +182,16 @@ export function clearAllAnnotations() {
 function handleAnnotateClick(e) {
   if (!state.mapInstance) return;
 
-  var text = prompt('输入标注文本：');
-  if (text === null || text.trim() === '') return;
-  text = text.trim();
+  showTextDialog('输入标注文本：').then(function(text) {
+    if (text === null || text.trim() === '') return;
+    text = text.trim();
 
-  var rect = document.getElementById('map').getBoundingClientRect();
-  var point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  var lngLat = state.mapInstance.unproject(point);
+    var rect = document.getElementById('map').getBoundingClientRect();
+    var point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    var lngLat = state.mapInstance.unproject(point);
 
-  createAnnotation(lngLat.lng, lngLat.lat, text);
+    createAnnotation(lngLat.lng, lngLat.lat, text);
+  });
 }
 
 /** 初始化标注工具的交互：单击判定（mousedown/mouseup < 5px 视为单击） */

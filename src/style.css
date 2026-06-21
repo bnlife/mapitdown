@@ -763,14 +763,16 @@ html, body {
     pointer-events: none;
     z-index: 10;
     transform: translate(-50%, -50%);
-    background: var(--bg-surface);
-    color: #f44336;
-    border: 1.5px solid #f44336;
-    border-radius: 4px;
+    background: rgba(30, 30, 30, 0.6);
+    -webkit-backdrop-filter: blur(8px) saturate(140%);
+    backdrop-filter: blur(8px) saturate(140%);
+    color: var(--text-primary);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 0;
     padding: 2px 6px;
-    font-size: 12px;
+    font-size: 13px;
     white-space: nowrap;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    font-variant-numeric: tabular-nums;
 }
 
 /* ---- 状态覆盖层 ---- */
@@ -847,4 +849,73 @@ html, body {
 }
 .maplibregl-ctrl-top-right .maplibregl-ctrl-attrib-button::-webkit-details-marker {
     display: none;
+}
+
+/* ---- 标注弹窗 ---- */
+.annotate-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.4);
+}
+.annotate-dialog {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-default);
+    border-radius: 6px;
+    padding: 12px;
+    min-width: 200px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.annotate-dialog .dialog-label {
+    color: var(--text-primary);
+    font-size: 12px;
+    line-height: 1.4;
+}
+.annotate-dialog input[type="text"] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 5px 8px;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+}
+.annotate-dialog input[type="text"]:focus {
+    border-color: var(--accent);
+}
+.annotate-dialog .dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+}
+.annotate-dialog .dialog-btn {
+    padding: 5px 14px;
+    border: 1px solid var(--border-default);
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: inherit;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+}
+.annotate-dialog .dialog-btn:hover {
+    background: var(--bg-hover);
+}
+.annotate-dialog .dialog-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+.annotate-dialog .dialog-btn.primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
 }

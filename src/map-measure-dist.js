@@ -12,6 +12,7 @@ const { invoke } = window.__TAURI__.core;
 
 var _distLabelEl = null;
 var _distMoveHandler = null;
+var _distPreviewMoveHandler = null;
 
 /** 创建测量标签 DOM 元素，挂到 #map 下 */
 function createMeasureLabel() {
@@ -30,8 +31,9 @@ function createMeasureLabel() {
 export function clearMeasureDist() {
   if (!state.mapInstance) return;
   state.measureDistPoints = [];
+  state.measureDistMousePos = null;
 
-  ['measure_dist-line', 'measure_dist-points'].forEach(function(id) {
+  ['measure_dist-line', 'measure_dist-points', 'measure_dist-preview'].forEach(function(id) {
     if (state.mapInstance.getLayer(id)) {
       state.mapInstance.removeLayer(id);
     }
@@ -49,22 +51,27 @@ export function clearMeasureDist() {
     state.mapInstance.off('move', _distMoveHandler);
     _distMoveHandler = null;
   }
+  if (_distPreviewMoveHandler) {
+    state.mapInstance.off('move', _distPreviewMoveHandler);
+    _distPreviewMoveHandler = null;
+  }
 
   logger.info('[map] 测距已清除');
 }
 
-/** 构建测距 GeoJSON FeatureCollection（仅 points + line，不含 label） */
+/** 构建测距 GeoJSON FeatureCollection（含预览线） */
 function buildMeasureDistGeoJSON() {
   var features = [];
 
-  state.measureDistPoints.forEach(function(p) {
+  state.measureDistPoints.forEach(function(p, i) {
     features.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
-      properties: { role: 'point' }
+      properties: { role: i === 0 ? 'start-point' : 'point' }
     });
   });
 
+  // 正式连线（2个点时）
   if (state.measureDistPoints.length === 2) {
     features.push({
       type: 'Feature',
@@ -73,6 +80,21 @@ function buildMeasureDistGeoJSON() {
         coordinates: state.measureDistPoints.map(function(p) { return [p.lng, p.lat]; })
       },
       properties: { role: 'line' }
+    });
+  }
+
+  // 预览线（1个点 + 鼠标移动中）
+  if (state.measureDistPoints.length === 1 && state.measureDistMousePos) {
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [state.measureDistPoints[0].lng, state.measureDistPoints[0].lat],
+          [state.measureDistMousePos.lng, state.measureDistMousePos.lat]
+        ]
+      },
+      properties: { role: 'preview-line' }
     });
   }
 
@@ -104,7 +126,7 @@ function updateDistLabel(text) {
   updateDistLabelPosition();
 }
 
-/** 更新或创建测距图层（仅 points + line） */
+/** 更新或创建测距图层 */
 function updateMeasureDistSource() {
   if (!state.mapInstance) return;
 
@@ -119,12 +141,25 @@ function updateMeasureDistSource() {
       id: 'measure_dist-points',
       type: 'circle',
       source: 'measure_dist-source',
-      filter: ['==', ['get', 'role'], 'point'],
+      filter: ['any', ['==', ['get', 'role'], 'point'], ['==', ['get', 'role'], 'start-point']],
       paint: {
-        'circle-color': '#e63946',
-        'circle-radius': 6,
+        'circle-color': ['match', ['get', 'role'], 'start-point', '#22c55e', '#e63946'],
+        'circle-radius': ['match', ['get', 'role'], 'start-point', 8, 4],
         'circle-stroke-color': '#fff',
         'circle-stroke-width': 2
+      }
+    });
+
+    state.mapInstance.addLayer({
+      id: 'measure_dist-preview',
+      type: 'line',
+      source: 'measure_dist-source',
+      filter: ['==', ['get', 'role'], 'preview-line'],
+      paint: {
+        'line-color': '#e63946',
+        'line-width': 1.5,
+        'line-opacity': 0.5,
+        'line-dasharray': [3, 2]
       }
     });
 
@@ -153,11 +188,13 @@ async function handleMeasureDistClick(e) {
   if (state.measureDistPoints.length === 0) {
     // 第1次点击：存起点，画圆点
     state.measureDistPoints.push({ lng: lngLat.lng, lat: lngLat.lat });
+    state.measureDistMousePos = null;
     updateMeasureDistSource();
     logger.info('[map] 测距起点:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
   } else if (state.measureDistPoints.length === 1) {
     // 第2次点击：存终点，画连线，调后端算距离
     state.measureDistPoints.push({ lng: lngLat.lng, lat: lngLat.lat });
+    state.measureDistMousePos = null;
     updateMeasureDistSource();
 
     try {
@@ -173,12 +210,13 @@ async function handleMeasureDistClick(e) {
     // 第3次点击：清除上次结果，重新开始
     clearMeasureDist();
     state.measureDistPoints.push({ lng: lngLat.lng, lat: lngLat.lat });
+    state.measureDistMousePos = null;
     updateMeasureDistSource();
     logger.info('[map] 测距重新开始，起点:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
   }
 }
 
-/** 初始化测距工具的交互：单击判定（mousedown/mouseup < 5px 视为单击） */
+/** 初始化测距工具的交互 */
 export function initMeasureDistInteraction() {
   var mapContainer = document.getElementById('map');
 
@@ -199,6 +237,18 @@ export function initMeasureDistInteraction() {
     if (dist < 5) {
       handleMeasureDistClick(e);
     }
+  });
+
+  // 鼠标移动更新预览线
+  mapContainer.addEventListener('mousemove', function(e) {
+    if (state.currentTool !== 'measure_dist') return;
+    if (state.measureDistPoints.length !== 1) return;
+
+    var rect = mapContainer.getBoundingClientRect();
+    var point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    var lngLat = state.mapInstance.unproject(point);
+    state.measureDistMousePos = { lng: lngLat.lng, lat: lngLat.lat };
+    updateMeasureDistSource();
   });
 
   logger.info('[map] 测距交互已初始化');

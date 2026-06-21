@@ -12,8 +12,10 @@ const { invoke } = window.__TAURI__.core;
 
 var _areaLabelEl = null;
 var _areaMoveHandler = null;
+var _areaPreviewMoveHandler = null;
 var _circleLabelEl = null;
 var _circleMoveHandler = null;
+var _circlePreviewMoveHandler = null;
 
 /** 创建测量标签 DOM 元素，挂到 #map 下 */
 function createMeasureLabel() {
@@ -33,8 +35,10 @@ export function clearMeasureArea() {
   if (!state.mapInstance) return;
   state.measureAreaPoints = [];
   state.measureAreaMouseDownPos = null;
+  state.measureAreaMousePos = null;
+  state.measureAreaActive = true;
 
-  ['measure_area-fill', 'measure_area-line', 'measure_area-points'].forEach(function(id) {
+  ['measure_area-fill', 'measure_area-line', 'measure_area-points', 'measure_area-preview'].forEach(function(id) {
     if (state.mapInstance.getLayer(id)) {
       state.mapInstance.removeLayer(id);
     }
@@ -52,6 +56,10 @@ export function clearMeasureArea() {
     state.mapInstance.off('move', _areaMoveHandler);
     _areaMoveHandler = null;
   }
+  if (_areaPreviewMoveHandler) {
+    state.mapInstance.off('move', _areaPreviewMoveHandler);
+    _areaPreviewMoveHandler = null;
+  }
 
   logger.info('[map] 测面积已清除');
 }
@@ -66,7 +74,7 @@ function calcPolygonCentroid(points) {
   return { lng: lngSum / points.length, lat: latSum / points.length };
 }
 
-/** 构建测面积 GeoJSON FeatureCollection（开放折线，含起点高亮） */
+/** 构建测面积 GeoJSON FeatureCollection（含预览线） */
 function buildMeasureAreaGeoJSON() {
   var features = [];
 
@@ -87,6 +95,22 @@ function buildMeasureAreaGeoJSON() {
         coordinates: state.measureAreaPoints.map(function(p) { return [p.lng, p.lat]; })
       },
       properties: { role: 'line' }
+    });
+  }
+
+  // 预览线（≥1个点 + 鼠标移动中）
+  if (state.measureAreaPoints.length >= 1 && state.measureAreaMousePos) {
+    var lastPoint = state.measureAreaPoints[state.measureAreaPoints.length - 1];
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [lastPoint.lng, lastPoint.lat],
+          [state.measureAreaMousePos.lng, state.measureAreaMousePos.lat]
+        ]
+      },
+      properties: { role: 'preview-line' }
     });
   }
 
@@ -156,7 +180,7 @@ function updateAreaLabel(text) {
   updateAreaLabelPosition();
 }
 
-/** 更新或创建测面积图层（仅 points + line + fill，不含 label） */
+/** 更新或创建测面积图层 */
 function updateMeasureAreaSource(isClosed) {
   if (!state.mapInstance) return;
 
@@ -181,7 +205,21 @@ function updateMeasureAreaSource(isClosed) {
       }
     });
 
-    // 连线
+    // 预览线（半透明，跟随鼠标）
+    state.mapInstance.addLayer({
+      id: 'measure_area-preview',
+      type: 'line',
+      source: 'measure_area-source',
+      filter: ['==', ['get', 'role'], 'preview-line'],
+      paint: {
+        'line-color': '#e63946',
+        'line-width': 1.5,
+        'line-opacity': 0.5,
+        'line-dasharray': [3, 2]
+      }
+    });
+
+    // 正式连线
     state.mapInstance.addLayer({
       id: 'measure_area-line',
       type: 'line',
@@ -222,6 +260,7 @@ async function closeMeasureArea() {
     var areaText = formatArea(sqm);
     updateMeasureAreaSource(true);
     updateAreaLabel(areaText);
+    state.measureAreaActive = false;
     logger.info('[map] 测面积结果:', areaText);
   } catch (err) {
     logger.error('[map] 测面积计算失败:', err);
@@ -232,13 +271,19 @@ async function closeMeasureArea() {
 async function handleMeasureAreaClick(e) {
   if (!state.mapInstance) return;
 
+  if (!state.measureAreaActive) {
+    clearMeasureArea();
+  }
+
   var rect = document.getElementById('map').getBoundingClientRect();
+  var px = e.clientX - rect.left;
+  var py = e.clientY - rect.top;
 
   // ≥3 个顶点时，检测点击是否靠近起点
   if (state.measureAreaPoints.length >= 3) {
-    var startScreenPt = state.mapInstance.project(state.measureAreaPoints[0]);
-    var dx = e.clientX - rect.left - startScreenPt.x;
-    var dy = e.clientY - rect.top - startScreenPt.y;
+    var startPt = state.mapInstance.project(state.measureAreaPoints[0]);
+    var dx = px - startPt.x;
+    var dy = py - startPt.y;
     var pixelDist = Math.sqrt(dx * dx + dy * dy);
     if (pixelDist < 15) {
       closeMeasureArea();
@@ -246,8 +291,7 @@ async function handleMeasureAreaClick(e) {
     }
   }
 
-  var point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  var lngLat = state.mapInstance.unproject(point);
+  var lngLat = state.mapInstance.unproject({ x: px, y: py });
 
   // 添加顶点
   state.measureAreaPoints.push({ lng: lngLat.lng, lat: lngLat.lat });
@@ -303,6 +347,19 @@ export function initMeasureAreaInteraction() {
     handleMeasureAreaDblClick(e);
   }, true);
 
+  // 鼠标移动更新预览线
+  mapContainer.addEventListener('mousemove', function(e) {
+    if (state.currentTool !== 'measure_area') return;
+    if (state.measureAreaPoints.length < 1) return;
+    if (!state.measureAreaActive) return;
+
+    var rect = mapContainer.getBoundingClientRect();
+    var point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    var lngLat = state.mapInstance.unproject(point);
+    state.measureAreaMousePos = { lng: lngLat.lng, lat: lngLat.lat };
+    updateMeasureAreaSource(false);
+  });
+
   logger.info('[map] 测面积交互已初始化');
 }
 
@@ -316,8 +373,9 @@ export function clearMeasureCircle() {
   state.circleCenter = null;
   state.circleEdgePoint = null;
   state.circleMouseDownPos = null;
+  state.circleMousePos = null;
 
-  ['measure_circle-fill', 'measure_circle-outline', 'measure_circle-radius-line', 'measure_circle-points'].forEach(function(id) {
+  ['measure_circle-fill', 'measure_circle-outline', 'measure_circle-radius-line', 'measure_circle-points', 'measure_circle-preview'].forEach(function(id) {
     if (state.mapInstance.getLayer(id)) {
       state.mapInstance.removeLayer(id);
     }
@@ -334,6 +392,10 @@ export function clearMeasureCircle() {
   if (_circleMoveHandler) {
     state.mapInstance.off('move', _circleMoveHandler);
     _circleMoveHandler = null;
+  }
+  if (_circlePreviewMoveHandler) {
+    state.mapInstance.off('move', _circlePreviewMoveHandler);
+    _circlePreviewMoveHandler = null;
   }
 
   logger.info('[map] 测圆已清除');
@@ -389,68 +451,84 @@ function updateCircleLabel(text) {
 
 /** 更新或创建测圆图层 */
 async function updateCircleSource() {
-  if (!state.mapInstance || !state.circleCenter || !state.circleEdgePoint) return;
+  if (!state.mapInstance || !state.circleCenter) return;
 
   var c = state.circleCenter;
-  var e = state.circleEdgePoint;
-
-  // 用后端精确算半径（米）
-  var radiusMeters = await invoke('haversine_distance', { a: [c.lng, c.lat], b: [e.lng, e.lat] });
-
-  // 生成 64 边形顶点
-  var NUM_SIDES = 64;
-  var circleCoords = [];
-  for (var i = 0; i <= NUM_SIDES; i++) {
-    var brgDeg = (i % NUM_SIDES) * (360 / NUM_SIDES);
-    var pt = destPoint(c.lng, c.lat, radiusMeters, brgDeg);
-    circleCoords.push([pt.lng, pt.lat]);
-  }
 
   var features = [];
 
-  // 圆心点
+  // 圆心点（绿色，与测面积起点一致）
   features.push({
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [c.lng, c.lat] },
-    properties: { role: 'center' }
+    properties: { role: 'start-point' }
   });
 
-  // 边缘点
-  features.push({
-    type: 'Feature',
-    geometry: { type: 'Point', coordinates: [e.lng, e.lat] },
-    properties: { role: 'edge' }
-  });
+  // 预览线（圆心 → 鼠标，尚未确定边缘点）
+  if (!state.circleEdgePoint && state.circleMousePos) {
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: [[c.lng, c.lat], [state.circleMousePos.lng, state.circleMousePos.lat]]
+      },
+      properties: { role: 'preview-line' }
+    });
+  }
 
-  // 半径线（圆心 → 边缘）
-  features.push({
-    type: 'Feature',
-    geometry: {
-      type: 'LineString',
-      coordinates: [[c.lng, c.lat], [e.lng, e.lat]]
-    },
-    properties: { role: 'radius-line' }
-  });
+  // 边缘点 + 正式圆
+  if (state.circleEdgePoint) {
+    var e = state.circleEdgePoint;
 
-  // 圆周线（64 边形首尾相连）
-  features.push({
-    type: 'Feature',
-    geometry: {
-      type: 'LineString',
-      coordinates: circleCoords
-    },
-    properties: { role: 'outline' }
-  });
+    // 用后端精确算半径（米）
+    var radiusMeters = await invoke('haversine_distance', { a: [c.lng, c.lat], b: [e.lng, e.lat] });
 
-  // 填充多边形
-  features.push({
-    type: 'Feature',
-    geometry: {
-      type: 'Polygon',
-      coordinates: [circleCoords]
-    },
-    properties: { role: 'fill' }
-  });
+    // 生成 64 边形顶点
+    var NUM_SIDES = 64;
+    var circleCoords = [];
+    for (var i = 0; i <= NUM_SIDES; i++) {
+      var brgDeg = (i % NUM_SIDES) * (360 / NUM_SIDES);
+      var pt = destPoint(c.lng, c.lat, radiusMeters, brgDeg);
+      circleCoords.push([pt.lng, pt.lat]);
+    }
+
+    // 边缘点
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [e.lng, e.lat] },
+      properties: { role: 'point' }
+    });
+
+    // 半径线（圆心 → 边缘）
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: [[c.lng, c.lat], [e.lng, e.lat]]
+      },
+      properties: { role: 'radius-line' }
+    });
+
+    // 圆周线（64 边形首尾相连）
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: circleCoords
+      },
+      properties: { role: 'outline' }
+    });
+
+    // 填充多边形
+    features.push({
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [circleCoords]
+      },
+      properties: { role: 'fill' }
+    });
+  }
 
   var geojson = { type: 'FeatureCollection', features: features };
 
@@ -459,17 +537,31 @@ async function updateCircleSource() {
   } else {
     state.mapInstance.addSource('measure_circle-source', { type: 'geojson', data: geojson });
 
-    // 圆心和边缘点
+    // 圆心点
     state.mapInstance.addLayer({
       id: 'measure_circle-points',
       type: 'circle',
       source: 'measure_circle-source',
-      filter: ['any', ['==', ['get', 'role'], 'center'], ['==', ['get', 'role'], 'edge']],
+      filter: ['any', ['==', ['get', 'role'], 'start-point'], ['==', ['get', 'role'], 'point']],
       paint: {
-        'circle-color': '#e63946',
-        'circle-radius': 5,
+        'circle-color': ['match', ['get', 'role'], 'start-point', '#22c55e', '#e63946'],
+        'circle-radius': ['match', ['get', 'role'], 'start-point', 8, 4],
         'circle-stroke-color': '#fff',
         'circle-stroke-width': 2
+      }
+    });
+
+    // 预览线（半透明，跟随鼠标）
+    state.mapInstance.addLayer({
+      id: 'measure_circle-preview',
+      type: 'line',
+      source: 'measure_circle-source',
+      filter: ['==', ['get', 'role'], 'preview-line'],
+      paint: {
+        'line-color': '#e63946',
+        'line-width': 1.5,
+        'line-opacity': 0.5,
+        'line-dasharray': [3, 2]
       }
     });
 
@@ -482,7 +574,7 @@ async function updateCircleSource() {
       paint: {
         'line-color': '#e63946',
         'line-width': 2,
-        'line-dasharray': [4, 2]
+        'line-dasharray': [3, 2]
       }
     });
 
@@ -495,7 +587,7 @@ async function updateCircleSource() {
       paint: {
         'line-color': '#e63946',
         'line-width': 2.5,
-        'line-dasharray': [6, 3]
+        'line-dasharray': [3, 2]
       }
     });
 
@@ -557,16 +649,19 @@ async function handleMeasureCircleClick(e) {
   if (!state.circleCenter) {
     // 第1次点击：设圆心
     state.circleCenter = { lng: lngLat.lng, lat: lngLat.lat };
+    state.circleMousePos = null;
     logger.info('[map] 测圆圆心:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
   } else if (!state.circleEdgePoint) {
     // 第2次点击：设边缘点，完成测量
     state.circleEdgePoint = { lng: lngLat.lng, lat: lngLat.lat };
+    state.circleMousePos = null;
     logger.info('[map] 测圆边缘点:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
     await closeMeasureCircle();
   } else {
     // 第3次点击：清除重新开始
     clearMeasureCircle();
     state.circleCenter = { lng: lngLat.lng, lat: lngLat.lat };
+    state.circleMousePos = null;
     logger.info('[map] 测圆重新开始，圆心:', lngLat.lng.toFixed(4), lngLat.lat.toFixed(4));
   }
 }
@@ -592,6 +687,18 @@ export function initMeasureCircleInteraction() {
     if (dist < 5) {
       handleMeasureCircleClick(e);
     }
+  });
+
+  // 鼠标移动更新预览线
+  mapContainer.addEventListener('mousemove', function(e) {
+    if (state.currentTool !== 'circle') return;
+    if (!state.circleCenter || state.circleEdgePoint) return;
+
+    var rect = mapContainer.getBoundingClientRect();
+    var point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    var lngLat = state.mapInstance.unproject(point);
+    state.circleMousePos = { lng: lngLat.lng, lat: lngLat.lat };
+    updateCircleSource();
   });
 
   logger.info('[map] 测圆交互已初始化');

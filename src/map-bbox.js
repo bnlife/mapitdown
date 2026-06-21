@@ -5,7 +5,7 @@ import * as logger from './logger.js';
 import { state, BboxState, transition } from './map.js';
 import { clearAllCheckedLayers, refreshVisibleCheckedLayers, applyBboxCheckboxState, onBboxSettled, onBboxCleared } from './map-layer-panel.js';
 import { clearMeasureDist } from './map-measure-dist.js';
-import { clearMeasureArea } from './map-measure-area.js';
+import { clearMeasureArea, clearMeasureCircle } from './map-measure-area.js';
 import { updateBboxInfo } from './map-info.js';
 
 /** 把任意经度归一化到 [-180, 180)，保留跨日界线语义 */
@@ -127,7 +127,7 @@ export function initBboxInteraction() {
     }
   });
 
-  // ESC 清除框选 / 测距
+  // ESC 清除框选 / 测距 / 测面积 / 测圆
   document.addEventListener('keydown', function(e) {
     if (state.bboxState === BboxState.LOADING) return;
     if (e.key === 'Escape') {
@@ -136,6 +136,9 @@ export function initBboxInteraction() {
       }
       if (state.currentTool === 'measure_area') {
         clearMeasureArea();
+      }
+      if (state.currentTool === 'circle') {
+        clearMeasureCircle();
       }
       if (state.currentBbox !== null) {
         transition(BboxState.IDLE, {onEnter: clearBboxSelection});
