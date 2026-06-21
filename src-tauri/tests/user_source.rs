@@ -51,3 +51,17 @@ fn both_extensions_supported() {
     assert!(parse_user_geojson(points.to_str().unwrap()).is_ok());
     assert!(parse_user_geojson(polygons.to_str().unwrap()).is_ok());
 }
+
+/// 4a 测试⑤：带顶层id的GeoJSON解析后Feature.id保留
+#[test]
+fn top_level_id_preserved() {
+    let path = fixtures_dir().join("user_with_id_sample.geojson");
+    let features = parse_user_geojson(path.to_str().unwrap()).unwrap();
+    assert_eq!(features.len(), 3, "样本应有 3 个要素");
+    // 第一个：字符串id
+    assert_eq!(features[0].id, Some(serde_json::json!("f001")), "字符串id应保留");
+    // 第二个：数字id
+    assert_eq!(features[1].id, Some(serde_json::json!(42)), "数字id应保留");
+    // 第三个：无id
+    assert_eq!(features[2].id, None, "无id应为None");
+}

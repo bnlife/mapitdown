@@ -233,3 +233,108 @@ fn nonexistent_file_returns_err() {
         msg
     );
 }
+
+// ============================================================================
+// TD-2 Feature.id 异常样本集成测试
+// ============================================================================
+// GeoJSON 规范顶层 id 只能是字符串或数字。实际文件可能乱写。
+// geojson crate 在反序列化阶段就拒绝非法 id 类型（null / bool / object），
+// 错误走"解析GeoJSON失败"路径；合法类型（空字符串、极端数字）正常解析。
+
+/// id 显式为 null：geojson crate 拒绝。
+/// 错误信息含 "neither number type nor string type" 和 `null`。
+/// 项目代码层的 parse_user_geojson 返回 Err（解析GeoJSON失败）。
+#[test]
+fn id_null_returns_err() {
+    let path = fixtures_dir().join("id_null.geojson");
+    let result = parse_user_geojson(path.to_str().unwrap());
+    assert!(result.is_err(), "id:null 应返回 Err，实际: {:?}", result.ok());
+    let msg = result.unwrap_err();
+    println!("id_null error: {}", msg);
+    assert!(
+        msg.contains("解析GeoJSON失败"),
+        "错误信息应含 '解析GeoJSON失败'，实际: {}",
+        msg
+    );
+}
+
+/// id 是布尔值 true：geojson crate 拒绝（Id 枚举只有 String/Number）。
+/// 错误信息含 `true`。
+#[test]
+fn id_invalid_bool_returns_err() {
+    let path = fixtures_dir().join("id_invalid_bool.geojson");
+    let result = parse_user_geojson(path.to_str().unwrap());
+    assert!(result.is_err(), "id:true 应返回 Err，实际: {:?}", result.ok());
+    let msg = result.unwrap_err();
+    println!("id_invalid_bool error: {}", msg);
+    assert!(
+        msg.contains("解析GeoJSON失败"),
+        "错误信息应含 '解析GeoJSON失败'，实际: {}",
+        msg
+    );
+}
+
+/// id 是对象 {"foo":"bar"}：geojson crate 拒绝。
+/// 错误信息含 `{"foo":"bar"}`。
+#[test]
+fn id_invalid_object_returns_err() {
+    let path = fixtures_dir().join("id_invalid_object.geojson");
+    let result = parse_user_geojson(path.to_str().unwrap());
+    assert!(result.is_err(), "id:object 应返回 Err，实际: {:?}", result.ok());
+    let msg = result.unwrap_err();
+    println!("id_invalid_object error: {}", msg);
+    assert!(
+        msg.contains("解析GeoJSON失败"),
+        "错误信息应含 '解析GeoJSON失败'，实际: {}",
+        msg
+    );
+}
+
+/// id 是空字符串 ""：geojson crate 接受，解析为 Id::String("")。
+/// 项目代码层返回 Ok，Feature.id == Some(Value::String(""))。
+/// 说明：空字符串在技术上合法但语义上无意义，不做额外过滤。
+#[test]
+fn id_empty_string_returns_ok() {
+    let path = fixtures_dir().join("id_empty_string.geojson");
+    let result = parse_user_geojson(path.to_str().unwrap());
+    assert!(result.is_ok(), "id:'' 应返回 Ok，实际: {:?}", result.err());
+    let features = result.unwrap();
+    assert_eq!(features.len(), 1, "应有 1 个要素");
+    assert_eq!(
+        features[0].id,
+        Some(serde_json::Value::String(String::new())),
+        "空字符串 id 应解析为 Some(String(\"\"))，实际: {:?}",
+        features[0].id
+    );
+}
+
+/// id 是超大数字 999999999999999 和负数 -42：geojson crate 接受。
+/// 项目代码层返回 Ok，id 值原样保留。
+/// 说明：GeoJSON 规范允许任意数字 id；serde_json 用 f64 存储，
+/// 999999999999999 在 f64 精度范围内精确表示（< 2^53）。
+#[test]
+fn id_extreme_number_returns_ok() {
+    let path = fixtures_dir().join("id_extreme_number.geojson");
+    let result = parse_user_geojson(path.to_str().unwrap());
+    assert!(result.is_ok(), "极端数字 id 应返回 Ok，实际: {:?}", result.err());
+    let features = result.unwrap();
+    assert_eq!(features.len(), 2, "应有 2 个要素");
+
+    // 第一个：超大正数
+    let big = &features[0];
+    let expected_big = serde_json::json!(999999999999999u64);
+    assert_eq!(
+        big.id, Some(expected_big),
+        "超大数字 id 应保留，实际: {:?}",
+        big.id
+    );
+
+    // 第二个：负数
+    let neg = &features[1];
+    let expected_neg = serde_json::json!(-42);
+    assert_eq!(
+        neg.id, Some(expected_neg),
+        "负数 id 应保留，实际: {:?}",
+        neg.id
+    );
+}
