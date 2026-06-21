@@ -13,7 +13,7 @@ logger.initLogger();
 import { initBboxInteraction, recalcBboxFromOverlay } from './map-bbox.js';
 import { initInfoOverlay, updateBboxInfo } from './map-info.js';
 import { initToolbar } from './map-toolbar.js';
-import { initAnnotateInteraction, loadAnnotationsOnStart } from './map-annotate.js';
+import { initAnnotateInteraction } from './map-annotate.js';
 import { initMeasureDistInteraction } from './map-measure-dist.js';
 import { initMeasureAreaInteraction, initMeasureCircleInteraction } from './map-measure-area.js';
 import { layerState } from './map-layers.js';
@@ -234,7 +234,6 @@ function initMap() {
       initMeasureDistInteraction();
       initMeasureAreaInteraction();
       initMeasureCircleInteraction();
-      loadAnnotationsOnStart();
       initMinimap();
       styleEditor.init();
       state.mapInstance.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');

@@ -4,8 +4,6 @@ import * as logger from './logger.js';
 
 import { state } from './map.js';
 
-const { invoke } = window.__TAURI__.core;
-
 // ============================================
 // 文本标注工具
 // ============================================
@@ -48,76 +46,24 @@ function createAnnotation(lng, lat, text) {
       if (newText !== null && newText.trim() !== '') {
         ann.text = newText.trim();
         el.querySelector('.annotation-label').textContent = ann.text;
-        saveAnnotations();
       }
     } else {
       marker.remove();
       var idx = state.annotations.indexOf(ann);
       if (idx !== -1) state.annotations.splice(idx, 1);
-      saveAnnotations();
     }
   });
 
   state.annotations.push(ann);
 }
 
-/** 将标注数组持久化为 GeoJSON 并调用后端保存 */
-function saveAnnotations() {
-  var features = state.annotations.map(function(ann) {
-    return {
-      type: 'Feature',
-      geometry: {
-        type: 'Point',
-        coordinates: [ann.lng, ann.lat]
-      },
-      properties: {
-        text: ann.text
-      }
-    };
-  });
-
-  var geojson = {
-    type: 'FeatureCollection',
-    features: features
-  };
-
-  invoke('save_annotations', { content: JSON.stringify(geojson) })
-    .catch(function(e) {
-      logger.error('[map] 保存标注失败:', e);
-    });
-}
-
-/** 清空所有标注并持久化 */
+/** 清空所有标注（仅内存） */
 export function clearAllAnnotations() {
   state.annotations.forEach(function(ann) {
     ann.marker.remove();
   });
   state.annotations = [];
-  saveAnnotations();
   logger.info('[map] 已清空所有标注');
-}
-
-/** 启动时从后端加载已有标注 */
-export async function loadAnnotationsOnStart() {
-  try {
-    var geojsonStr = await invoke('load_annotations');
-    if (!geojsonStr) return;
-
-    var geojson = JSON.parse(geojsonStr);
-    if (!geojson.features || !geojson.features.length) return;
-
-    geojson.features.forEach(function(feature) {
-      if (feature.geometry && feature.geometry.type === 'Point' &&
-          feature.properties && feature.properties.text) {
-        var coords = feature.geometry.coordinates;
-        createAnnotation(coords[0], coords[1], feature.properties.text);
-      }
-    });
-
-    logger.info('[map] 已加载 ' + state.annotations.length + ' 个标注');
-  } catch (e) {
-    logger.error('[map] 加载标注失败:', e);
-  }
 }
 
 // ============================================
@@ -137,7 +83,6 @@ function handleAnnotateClick(e) {
   var lngLat = state.mapInstance.unproject(point);
 
   createAnnotation(lngLat.lng, lngLat.lat, text);
-  saveAnnotations();
 }
 
 /** 初始化标注工具的交互：单击判定（mousedown/mouseup < 5px 视为单击） */
