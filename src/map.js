@@ -208,7 +208,8 @@ function initMap() {
       container: 'map',
       style: buildMapStyle(),
       center: [0, 20],
-      zoom: 2
+      zoom: 2,
+      attributionControl: false
     });
 
     state.mapInstance.on('load', function() {
@@ -224,6 +225,7 @@ function initMap() {
       initMeasureCircleInteraction();
       loadAnnotationsOnStart();
       initMinimap();
+      state.mapInstance.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');
 
       state.mapInstance.on('moveend', function() {
         if (state.currentBbox !== null) {

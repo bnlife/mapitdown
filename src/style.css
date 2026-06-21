@@ -372,8 +372,8 @@ html, body {
 
 #minimap-container {
     position: absolute;
-    bottom: 16px;
-    right: 16px;
+    bottom: 8px;
+    right: 8px;
     width: 270px;
     height: 135px;           /* 2:1 宽高比，对应等距矩形投影 */
     border-radius: 4px;
@@ -458,4 +458,44 @@ html, body {
     background: rgba(180, 0, 0, 0.88);
     color: #fff;
     font-weight: bold;
+}
+
+/* ---- 图源信息（右上角）：常态仅半透明图标，hover 文本平滑滑出，无点击 ---- */
+
+/* 容器常态：只露按钮宽度，文本溢出隐藏，整体半透明 */
+.maplibregl-ctrl-top-right .maplibregl-ctrl-attrib {
+    opacity: 0.35;
+    max-width: 26px;            /* ⓘ 按钮 24px + 2px 余量，content-box 模式 */
+    overflow: hidden;
+    white-space: nowrap;
+    padding: 2px 0 !important;  /* 覆盖 compact/compact-show 的 padding */
+    transition: max-width 0.45s ease, opacity 0.25s ease, padding 0.45s ease;
+}
+
+/* hover：容器变宽，文本滑出，恢复不透明 */
+.maplibregl-ctrl-top-right .maplibregl-ctrl-attrib:hover {
+    opacity: 1;
+    max-width: 320px;           /* 足够放下完整 attribution 文本 */
+    padding: 2px 8px 2px 8px !important;
+}
+
+/* 强制文本容器显示（覆盖 compact 的 display:none），但用 opacity 控制可见性 */
+.maplibregl-ctrl-top-right .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-inner {
+    display: inline-block !important;
+    opacity: 0;
+    padding-right: 22px;        /* 留出 ⓘ 按钮宽度 + 间距，防止文本被按钮遮挡 */
+    transition: opacity 0.3s ease 0.1s;
+}
+.maplibregl-ctrl-top-right .maplibregl-ctrl-attrib:hover .maplibregl-ctrl-attrib-inner {
+    opacity: 1;
+}
+
+/* 禁用 ⓘ 按钮点击，阻止 <details> toggle */
+.maplibregl-ctrl-top-right .maplibregl-ctrl-attrib-button {
+    pointer-events: none;
+    cursor: default;
+    list-style: none;           /* 去掉 summary 默认三角 */
+}
+.maplibregl-ctrl-top-right .maplibregl-ctrl-attrib-button::-webkit-details-marker {
+    display: none;
 }

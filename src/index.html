@@ -16,20 +16,20 @@
             <!-- Natural Earth 板块 -->
             <div class="panel-section" data-section="ne">
                 <div class="section-header">
-                    <span class="section-icon">▼</span>
+                    <span class="section-icon">▶</span>
                     <span class="section-title">Natural Earth</span>
                 </div>
-                <div class="section-body">
+                <div class="section-body" style="display: none;">
                     <div class="layer-grid" id="ne-layers"></div>
                 </div>
             </div>
             <!-- 世界地理数据板块 -->
             <div class="panel-section" data-section="world">
                 <div class="section-header">
-                    <span class="section-icon">▼</span>
+                    <span class="section-icon">▶</span>
                     <span class="section-title">世界地理数据</span>
                 </div>
-                <div class="section-body">
+                <div class="section-body" style="display: none;">
                     <div class="period-row">
                         <label>年份</label>
                         <input type="number" id="world-year" value="117">
@@ -49,10 +49,10 @@
             <!-- 中国地理数据板块 -->
             <div class="panel-section" data-section="china">
                 <div class="section-header">
-                    <span class="section-icon">▼</span>
+                    <span class="section-icon">▶</span>
                     <span class="section-title">中国地理数据</span>
                 </div>
-                <div class="section-body">
+                <div class="section-body" style="display: none;">
                     <div class="period-row">
                         <label>年份</label>
                         <input type="number" id="china-year" value="750">
@@ -78,10 +78,10 @@
             <!-- 用户地图数据板块 -->
             <div class="panel-section" data-section="user">
                 <div class="section-header">
-                    <span class="section-icon">▶</span>
+                    <span class="section-icon">▼</span>
                     <span class="section-title">用户地图数据</span>
                 </div>
-                <div class="section-body" style="display: none;">
+                <div class="section-body">
                     <div class="user-layer-controls">
                         <button id="btn-load-user-layer" class="load-layer-btn">＋ 加载文件</button>
                         <input type="file" id="user-layer-file-input" multiple accept=".json,.geo.json" style="display: none;">
