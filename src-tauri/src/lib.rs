@@ -17,20 +17,13 @@ use tauri_plugin_log::{Target, TargetKind, RotationStrategy, TimezoneStrategy};
 use sources::DataSource;
 use sources::user_source::parse_user_geojson;
 
-/// 数据源目录辅助：cache/sources/{name}
-fn data_dir(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .join("cache")
-        .join("sources")
-        .join(name)
-}
-
 /// 应用共享状态。
 struct AppState {
     cfg: Mutex<config::AppConfig>,
+    /// 用户数据目录（config.json / 瓦片缓存 / 标注）。
     data_dir: PathBuf,
+    /// Tauri 资源目录（打包后的静态数据源文件）。
+    resource_dir: PathBuf,
 }
 
 #[tauri::command]
@@ -106,11 +99,11 @@ fn source_to_dir_name(source: &str) -> Result<&str, String> {
     }
 }
 
-/// 获取指定图层的 GeoJSON 要素。
-#[tauri::command]
-fn get_layer_features(
-    source: String,
-    category: String,
+/// 获取指定图层的 GeoJSON 要素（核心逻辑，接受 resource_dir 路径）。
+fn get_layer_features_impl(
+    resource_dir: &std::path::Path,
+    source: &str,
+    category: &str,
     period: Option<i64>,
     bbox: Vec<f64>,
 ) -> Result<String, String> {
@@ -134,17 +127,17 @@ fn get_layer_features(
     }
     // 注意：允许 min_lng > max_lng（跨日界线，如 min_lng=170, max_lng=-170）
 
-    let dir_name = source_to_dir_name(&source)?;
-    let data_path = data_dir(dir_name);
+    let dir_name = source_to_dir_name(source)?;
+    let data_path = resource_dir.join("sources").join(dir_name);
     let bbox = models::Bbox::new(min_lng, min_lat, max_lng, max_lat)?;
 
-    let features: Vec<models::Feature> = match source.as_str() {
+    let features: Vec<models::Feature> = match source {
         "chgis" => sources::chgis::ChgisSource::new(&data_path)
-            .get_features(&category, &bbox, period),
+            .get_features(category, &bbox, period),
         "mediterranean" => sources::mediterranean::MediterraneanSource::new(&data_path)
-            .get_features(&category, &bbox, period),
+            .get_features(category, &bbox, period),
         "ne" => sources::natural_earth::NeSource::new(&data_path)
-            .get_features(&category, &bbox, period),
+            .get_features(category, &bbox, period),
         _ => return Err(format!("未知数据源: {}", source)),
     }
     .map_err(|e| {
@@ -164,6 +157,18 @@ fn get_layer_features(
     };
 
     serde_json::to_string(&fc).map_err(|e| format!("序列化失败: {}", e))
+}
+
+/// 获取指定图层的 GeoJSON 要素。
+#[tauri::command]
+fn get_layer_features(
+    source: String,
+    category: String,
+    period: Option<i64>,
+    bbox: Vec<f64>,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    get_layer_features_impl(&state.resource_dir, &source, &category, period, bbox)
 }
 
 /// 设置当前图源 URL 模板，并持久化。
@@ -343,7 +348,7 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
-            // 获取 app_data_dir，确保存在
+            // 获取 app_data_dir（config / 瓦片缓存 / 标注）
             let data_dir = app
                 .path()
                 .app_data_dir()
@@ -351,6 +356,13 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)
                 .expect("无法创建 app_data_dir");
             log::debug!("[lib] app_data_dir: {}", data_dir.display());
+
+            // 获取 resource_dir（打包后的静态数据源文件）
+            let resource_dir = app
+                .path()
+                .resource_dir()
+                .expect("无法获取 resource_dir");
+            log::debug!("[lib] resource_dir: {}", resource_dir.display());
 
             // 加载配置
             let cfg = config::load_or_init(&data_dir);
@@ -360,6 +372,7 @@ pub fn run() {
             app.manage(AppState {
                 cfg: Mutex::new(cfg),
                 data_dir,
+                resource_dir,
             });
 
             Ok(())
@@ -451,11 +464,20 @@ mod tests {
         assert_eq!(last_world.get("source").unwrap().as_str().unwrap(), "mediterranean");
     }
 
+    /// 测试用：resource_dir 指向项目根下的 cache/（因为 get_layer_features_impl 会拼 sources/ 子目录）。
+    fn test_resource_dir() -> std::path::PathBuf {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("cache")
+    }
+
     #[test]
     fn get_layer_features_ne_coastline() {
-        let result = get_layer_features(
-            "ne".to_string(),
-            "coastline".to_string(),
+        let result = get_layer_features_impl(
+            &test_resource_dir(),
+            "ne",
+            "coastline",
             None,
             vec![-180.0, -90.0, 180.0, 90.0],
         );
@@ -469,9 +491,10 @@ mod tests {
 
     #[test]
     fn get_layer_features_unknown_source() {
-        let result = get_layer_features(
-            "unknown_source".to_string(),
-            "anything".to_string(),
+        let result = get_layer_features_impl(
+            &test_resource_dir(),
+            "unknown_source",
+            "anything",
             None,
             vec![-180.0, -90.0, 180.0, 90.0],
         );
@@ -484,9 +507,10 @@ mod tests {
 
     #[test]
     fn get_layer_features_mediterranean_roads() {
-        let result = get_layer_features(
-            "mediterranean".to_string(),
-            "roads".to_string(),
+        let result = get_layer_features_impl(
+            &test_resource_dir(),
+            "mediterranean",
+            "roads",
             None,
             vec![-180.0, -90.0, 180.0, 90.0],
         );
@@ -502,9 +526,10 @@ mod tests {
 
     #[test]
     fn get_layer_features_nan_bbox_returns_error() {
-        let result = get_layer_features(
-            "ne".to_string(),
-            "coastline".to_string(),
+        let result = get_layer_features_impl(
+            &test_resource_dir(),
+            "ne",
+            "coastline",
             None,
             vec![f64::NAN, -90.0, 180.0, 90.0],
         );
@@ -514,9 +539,10 @@ mod tests {
 
     #[test]
     fn get_layer_features_lat_reversed_returns_error() {
-        let result = get_layer_features(
-            "ne".to_string(),
-            "coastline".to_string(),
+        let result = get_layer_features_impl(
+            &test_resource_dir(),
+            "ne",
+            "coastline",
             None,
             vec![-180.0, 90.0, 180.0, -90.0], // min_lat=90 > max_lat=-90
         );
@@ -527,9 +553,10 @@ mod tests {
     #[test]
     fn get_layer_features_crosses_date_line_works() {
         // 跨日界线 bbox 应正常工作（min_lng > max_lng 合法）
-        let result = get_layer_features(
-            "ne".to_string(),
-            "coastline".to_string(),
+        let result = get_layer_features_impl(
+            &test_resource_dir(),
+            "ne",
+            "coastline",
             None,
             vec![170.0, -90.0, -170.0, 90.0],
         );
@@ -539,9 +566,10 @@ mod tests {
 
     #[test]
     fn get_layer_features_lat_out_of_range_returns_error() {
-        let result = get_layer_features(
-            "ne".to_string(),
-            "coastline".to_string(),
+        let result = get_layer_features_impl(
+            &test_resource_dir(),
+            "ne",
+            "coastline",
             None,
             vec![-180.0, -100.0, 180.0, -80.0],
         );

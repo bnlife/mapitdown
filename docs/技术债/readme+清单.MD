@@ -85,7 +85,7 @@
 | TD-6 | geom | 大数据图层无空间过滤，勾选时返回全球全部要素内存爆 | 已处理 @阶段7第一步 | geom-大数据图层无空间过滤-20260620.MD | 阶段7 |
 | TD-7 | style | 画布多边形不渲染填充（fill-opacity:0），导出SVG才恢复 | 未处理 | style-画布不渲染填充-20260621.MD | 阶段7 |
 | TD-8 | tile | 网络层三问题：无超时+旧缓存兜底未实现+失败类型不透明 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-8 | 发布前 |
-| TD-9 | infra | data_dir依赖编译时CARGO_MANIFEST_DIR路径 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-9 | 发布前 |
+| TD-9 | infra | data_dir依赖编译时CARGO_MANIFEST_DIR路径 | 已处理 @待提交（改用Tauri运行时resource_dir()） | infra-体检批次B档C档-20260621.MD §TD-9 | 发布前 |
 | TD-10 | geom | 边界与测试批次：大文件全量解析+haversine对跖点NaN+大z溢出+空几何退化bbox+跨日界线/经度反序混淆+测试名不副实 | 未处理 | infra-体检批次B档C档-20260621.MD §TD-10 | 相关功能阶段 |
 | TD-11 | 多类别 | 代码重复与错误处理：record_to_properties重复+config静默吞错误+path unwrap panic+UTF-8编码+缓存扩展名硬编码 | 部分处理 @待提交（B9+B10+B11已修，B12+B13不修） | infra-体检批次B档C档-20260621.MD §TD-11 | 重构阶段 |
 | TD-12 | geom | 任意多边形面积函数缺失（球面面积） | 已处理 @阶段5.5 | infra-体检批次B档C档-20260621.MD §TD-12 | 阶段8 |
