@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import type { Component } from 'vue'
 import {
   Ruler, AreaChart, ChevronDown, FolderOpen, Save, Upload,
   FileImage, FileJson, Database, Moon, Sun, Maximize2,
-  CircleDot, Spline, Pentagon, Check,
+  CircleDot, Spline, Pentagon, ListTodo,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import SourceManagerDialog from '@/components/app/SourceManagerDialog.vue'
-import TaskSwitcher from '@/components/app/TaskSwitcher.vue'
+import TasksDialog from '@/components/app/TasksDialog.vue'
 import OverlayChips from '@/components/app/OverlayChips.vue'
 import { useToolStore } from '@/stores/toolStore'
 import { useLayerStore } from '@/stores/layerStore'
@@ -35,6 +35,7 @@ const layers = useLayerStore()
 const project = useProjectStore()
 const tasks = useTaskStore()
 const managerOpen = ref(false)
+const tasksOpen = ref(false)
 
 /** 只放几何工具（图标化，悬停出文字）；「浏览」是退出绘制后的默认状态，语义含混且冗余，不占工具位。 */
 const modes: { mode: ToolMode; label: string; icon: Component }[] = [
@@ -46,18 +47,18 @@ const modes: { mode: ToolMode; label: string; icon: Component }[] = [
 function toggleMode(m: ToolMode) {
   tool.setMode(tool.mode === m ? 'pan' : m)
 }
-/** 量测主按钮：单击直接进入/退出测距；右侧小 ▾ 另选测面积。图标随当前量测模式切换。 */
-const measureIcon = computed(() => (tool.mode === 'measure-polygon' ? AreaChart : Ruler))
-const measureTip = computed(() =>
-  tool.mode === 'measure-line' ? '测距中 · 点击退出'
-    : tool.mode === 'measure-polygon' ? '测面积中 · 点击退出'
-      : '测距（点击开始）',
-)
-function toggleMeasure() {
-  tool.setMode(tool.isMeasure ? 'pan' : 'measure-line')
+
+/** 量测与几何工具同样平铺成两个直选按钮（不再用下拉小 ▾），再点当前项退回浏览。 */
+const measures: { mode: 'measure-line' | 'measure-polygon'; label: string; icon: Component }[] = [
+  { mode: 'measure-line', label: '测距', icon: Ruler },
+  { mode: 'measure-polygon', label: '测面积', icon: AreaChart },
+]
+function toggleMeasure(mode: 'measure-line' | 'measure-polygon') {
+  tool.setMode(tool.mode === mode ? 'pan' : mode)
 }
-function pickMeasure(mode: 'measure-line' | 'measure-polygon') {
-  tool.setMode(mode)
+function measureTip(m: 'measure-line' | 'measure-polygon'): string {
+  if (m === 'measure-line') return tool.mode === 'measure-line' ? '测距中 · 点击退出' : '测距'
+  return tool.mode === 'measure-polygon' ? '测面积中 · 点击退出' : '测面积'
 }
 
 async function doImport() {
@@ -127,11 +128,49 @@ async function doExportGeojson() {
 
 <template>
   <div class="flex h-11 shrink-0 items-center gap-2 border-b bg-card px-3">
-    <div class="flex shrink-0 items-center gap-2">
-      <span class="topbar-brand" title="Maploom">Maploom</span>
-      <span class="topbar-sep" />
-      <TaskSwitcher />
-    </div>
+    <!-- 文件菜单占据顶栏最左位（原任务按钮位）；任务管理收进菜单里，顶栏不再显示会随保存状态抖动的任务名 -->
+    <DropdownMenu>
+      <DropdownMenuTrigger as-child>
+        <Button variant="ghost" size="default" class="topbar-file-btn shrink-0" title="文件与导出">
+          文件 <ChevronDown class="size-3 text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" class="w-48">
+        <DropdownMenuItem @select="() => { tasksOpen = true }">
+          <ListTodo class="size-4" /> 管理任务
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem @select="() => doImportProject()">
+          <FolderOpen class="size-4" /> 导入工程文件
+        </DropdownMenuItem>
+        <DropdownMenuItem @select="() => doSaveCopy()">
+          <Save class="size-4" /> 另存工程副本
+        </DropdownMenuItem>
+        <DropdownMenuItem @select="() => doImport()">
+          <Upload class="size-4" /> 批量导入数据
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem @select="() => emit('export-png')">
+          <FileImage class="size-4" /> 导出 PNG
+        </DropdownMenuItem>
+        <DropdownMenuItem @select="() => doExportGeojson()">
+          <FileJson class="size-4" /> 导出 GeoJSON
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem @select="() => { managerOpen = true }">
+          <Database class="size-4" /> 管理图源
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem @select="() => tool.toggleFocus()">
+          <Maximize2 class="size-4" /> {{ tool.focusMode ? '退出专注模式' : '专注模式' }}
+        </DropdownMenuItem>
+        <DropdownMenuItem @select="() => tool.toggleDark()">
+          <Sun v-if="tool.darkMode" class="size-4" />
+          <Moon v-else class="size-4" />
+          {{ tool.darkMode ? '切换亮色' : '切换暗色' }}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
 
     <div class="segmented ml-1 shrink-0">
       <Tooltip v-for="m in modes" :key="m.mode">
@@ -146,86 +185,22 @@ async function doExportGeojson() {
       </Tooltip>
     </div>
 
-    <div class="flex shrink-0 items-center">
-      <Tooltip>
+    <div class="segmented shrink-0">
+      <Tooltip v-for="m in measures" :key="m.mode">
         <TooltipTrigger as-child>
           <Button variant="ghost" size="icon"
-            :class="['measure-btn shrink-0', tool.isMeasure && 'measure-btn-active']"
-            aria-label="量测" :aria-pressed="tool.isMeasure" @click="toggleMeasure">
-            <component :is="measureIcon" class="size-4" />
+            :class="['segmented-item', tool.mode === m.mode && 'segmented-item-active']"
+            :aria-label="m.label" :aria-pressed="tool.mode === m.mode" @click="toggleMeasure(m.mode)">
+            <component :is="m.icon" class="size-4" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">{{ measureTip }}</TooltipContent>
+        <TooltipContent side="bottom">{{ measureTip(m.mode) }}</TooltipContent>
       </Tooltip>
-      <DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger as-child>
-            <DropdownMenuTrigger as-child>
-              <Button variant="ghost" size="icon"
-                class="measure-caret -ml-1 size-5 shrink-0 text-muted-foreground"
-                aria-label="选择量测方式">
-                <ChevronDown class="size-3" />
-              </Button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">选择量测方式：测距 / 测面积</TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent align="start">
-          <DropdownMenuItem @select="pickMeasure('measure-line')">
-            <Ruler class="size-4" /> 测距
-            <Check v-if="tool.mode === 'measure-line'" class="ml-auto size-3.5 text-muted-foreground" />
-          </DropdownMenuItem>
-          <DropdownMenuItem @select="pickMeasure('measure-polygon')">
-            <AreaChart class="size-4" /> 测面积
-            <Check v-if="tool.mode === 'measure-polygon'" class="ml-auto size-3.5 text-muted-foreground" />
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
     </div>
 
     <OverlayChips class="min-w-0" />
 
-    <div class="ml-auto flex shrink-0 items-center">
-      <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-          <Button variant="ghost" size="default" class="topbar-file-btn" title="文件与导出">
-            文件 <ChevronDown class="size-3 text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-48">
-          <DropdownMenuItem @select="() => doImportProject()">
-            <FolderOpen class="size-4" /> 导入工程文件
-          </DropdownMenuItem>
-          <DropdownMenuItem @select="() => doSaveCopy()">
-            <Save class="size-4" /> 另存工程副本
-          </DropdownMenuItem>
-          <DropdownMenuItem @select="() => doImport()">
-            <Upload class="size-4" /> 批量导入数据
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem @select="() => emit('export-png')">
-            <FileImage class="size-4" /> 导出 PNG
-          </DropdownMenuItem>
-          <DropdownMenuItem @select="() => doExportGeojson()">
-            <FileJson class="size-4" /> 导出 GeoJSON
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem @select="() => { managerOpen = true }">
-            <Database class="size-4" /> 管理图源
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem @select="() => tool.toggleFocus()">
-            <Maximize2 class="size-4" /> {{ tool.focusMode ? '退出专注模式' : '专注模式' }}
-          </DropdownMenuItem>
-          <DropdownMenuItem @select="() => tool.toggleDark()">
-            <Sun v-if="tool.darkMode" class="size-4" />
-            <Moon v-else class="size-4" />
-            {{ tool.darkMode ? '切换亮色' : '切换暗色' }}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-
     <SourceManagerDialog v-model:open="managerOpen" />
+    <TasksDialog v-model:open="tasksOpen" />
   </div>
 </template>
