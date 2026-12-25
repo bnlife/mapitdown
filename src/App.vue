@@ -9,7 +9,6 @@ import { log } from '@/bridge/log'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import Toolbar from '@/components/app/Toolbar.vue'
-import StatusBar from '@/components/app/StatusBar.vue'
 import TasksPanel from '@/components/app/TasksPanel.vue'
 import BasemapPicker from '@/components/map/BasemapPicker.vue'
 import BasemapFab from '@/components/map/BasemapFab.vue'
@@ -154,8 +153,6 @@ onBeforeUnmount(() => {
             <BasemapFab v-if="!tool.focusMode" @open="basemapOpen = true" />
           </div>
         </div>
-
-        <StatusBar />
       </div>
     </div>
     <BasemapPicker v-model:open="basemapOpen" />

@@ -4,11 +4,10 @@ import type { ToolMode } from '@/types'
 interface State {
   mode: ToolMode
   darkMode: boolean
-  /** 专注模式：收起工具条与侧栏，只留画布和状态栏，便于导出干净画幅。 */
+  /** 专注模式：收起工具条与侧栏，只留画布，便于导出干净画幅。 */
   focusMode: boolean
   cursor: [number, number] | null
   measureText: string
-  statusText: string
   /** 当前绘制中的坐标串 */
   draft: [number, number][]
   /** 量测是否已完成（完成后结果留在画布上，可拖拽节点微调） */
@@ -22,7 +21,6 @@ export const useToolStore = defineStore('tool', {
     focusMode: false,
     cursor: null,
     measureText: '',
-    statusText: '就绪',
     draft: [],
     measureFinished: false,
   }),
@@ -42,7 +40,6 @@ export const useToolStore = defineStore('tool', {
       this.draft = []
       this.measureText = ''
       this.measureFinished = false
-      this.statusText = mode === 'pan' ? '就绪' : `工具：${mode}`
     },
     setCursor(c: [number, number] | null) {
       this.cursor = c
@@ -64,9 +61,6 @@ export const useToolStore = defineStore('tool', {
     },
     setMeasure(text: string) {
       this.measureText = text
-    },
-    setStatus(text: string) {
-      this.statusText = text
     },
     toggleDark() {
       this.darkMode = !this.darkMode

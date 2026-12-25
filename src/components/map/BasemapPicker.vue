@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import { Mountain, Satellite, Route, Waves, Map as MapIcon, Check } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useSourceStore } from '@/stores/sourceStore'
@@ -75,10 +74,8 @@ async function pick(s: TileSource) {
 <template>
   <Dialog v-model:open="isOpen">
     <DialogContent class="flex max-h-[90vh] flex-col gap-3 p-4 sm:max-w-[620px]">
-      <div class="flex items-center gap-2 pr-8">
-        <DialogTitle class="text-sm font-medium">底图 · 选一张</DialogTitle>
-        <Badge variant="secondary">恰好选一</Badge>
-        <span class="ml-auto text-xs text-muted-foreground">{{ sources.basemaps.length }} 个预设</span>
+      <div class="flex items-center pr-8">
+        <DialogTitle class="text-sm font-medium">底图选择</DialogTitle>
       </div>
       <DialogDescription class="sr-only">按分类浏览底图预设，选择一张作为不透明栈底，选完自动收起。</DialogDescription>
 
@@ -106,11 +103,6 @@ async function pick(s: TileSource) {
           </div>
         </div>
       </ScrollArea>
-
-      <div class="flex items-center gap-2 border-t pt-2 text-[11px] text-muted-foreground">
-        <span>缩略图取 z2 真实瓦片拼成，走现有缓存</span>
-        <span class="ml-auto">选中即切换并收起</span>
-      </div>
     </DialogContent>
   </Dialog>
 </template>

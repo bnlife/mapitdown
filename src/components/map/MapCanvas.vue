@@ -625,7 +625,6 @@ function rebuildMap() {
   map.on('load', () => {
     mapLoaded = true
     syncLayers()
-    toolStore.setStatus('地图就绪')
   })
   map.on('mousemove', (e) => {
     toolStore.setCursor([e.lngLat.lng, e.lngLat.lat])
@@ -753,19 +752,12 @@ function finishDraft() {
   const min = isArea ? 3 : 2
   if (toolStore.isMeasure) {
     if (toolStore.measureFinished) return
-    if (d.length < min) {
-      toolStore.setStatus(`至少需要 ${min} 个点`)
-      return
-    }
+    if (d.length < min) return
     toolStore.finishMeasure()
-    toolStore.setStatus(isArea ? '测面积完成' : '测距完成')
     syncDraft()
     return
   }
-  if (d.length < min) {
-    toolStore.setStatus(`至少需要 ${min} 个点`)
-    return
-  }
+  if (d.length < min) return
   layerStore.appendFeature({
     type: 'Feature',
     geometry: isArea
@@ -775,7 +767,6 @@ function finishDraft() {
   })
   toolStore.clearDraft()
   syncDraft()
-  toolStore.setStatus(isArea ? '面已绘制' : '线已绘制')
 }
 
 function undoPoint() {
