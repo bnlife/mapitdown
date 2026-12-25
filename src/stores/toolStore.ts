@@ -14,8 +14,6 @@ interface State {
   measureFinished: boolean
   /** 图钉：锁定视野（地图不可拖动/缩放/倾斜，但绘制、样式、量测照常），仅本次会话有效 */
   viewLocked: boolean
-  /** 参照磁吸：手绘时笔尖贴近可见矢量线自动吸附（默认关），仅本次会话有效 */
-  refSnap: boolean
   /** 本次会话是否收到过数位板笔事件（pointerType === 'pen'）；用于「未检测到数位板」提示 */
   penSeen: boolean
   /** 临时诊断：显示笔 / 手指 / 鼠标原始事件读数 */
@@ -33,7 +31,6 @@ export const useToolStore = defineStore('tool', {
     draft: [],
     measureFinished: false,
     viewLocked: false,
-    refSnap: false,
     penSeen: false,
     pointerDebug: false,
     pointerInfo: '',
@@ -95,9 +92,6 @@ export const useToolStore = defineStore('tool', {
     },
     toggleViewLock() {
       this.viewLocked = !this.viewLocked
-    },
-    toggleRefSnap() {
-      this.refSnap = !this.refSnap
     },
     markPenSeen() {
       if (!this.penSeen) this.penSeen = true

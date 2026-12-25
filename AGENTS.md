@@ -23,7 +23,7 @@ src/
 │   └── map/        # 地图相关组件（画布 / 图层 / 图源 / 样式 / 画布控件 MapControls）
 ├── stores/         # Pinia 状态（source / overlay / layer / project / tool / task）
 ├── bridge/         # Tauri invoke 桥接层，所有命令收口于此
-├── lib/            # 工具函数（cn / 格式化 / stack 统一图层栈 / builtin 内置专题数据 / labels 标注字段推断 / snap 参照线网格索引 / handdraw 手绘吸附闭合算法 / style 样式解析）
+├── lib/            # 工具函数（cn / 格式化 / stack 统一图层栈 / builtin 内置专题数据 / labels 标注字段推断 / handdraw 手绘平滑抽稀与闭合算法 / style 样式解析）
 ├── types/          # 全局类型
 └── styles/         # global.css（CSS 变量 + @theme + 语义类）
 
@@ -116,18 +116,18 @@ npm run tauri build  # 正式打包（release exe + NSIS 安装包）
 - **量测交互约定**：`toolStore.draft` 存点、`measureFinished` 标记完成（完成后保留在画布上，`Esc` 清除退出，`清除` 仅清结果留在当前模式，单击空白直接开始下一次）；拖拽节点需过 4px 移动阈值才算拖动（未移动点击面积起点 = 闭合）；`Backspace/Delete/右键/Ctrl+Z` 撤销上一点（完成后不撤）；双击完成用 320ms + 6px 去重防止二次 click 多加点；绘制/量测期间禁用 `doubleClickZoom`；输入框（任务重命名等）内的键盘事件不抢。进入量测模式不自动展开侧栏（`App.vue` 的 mode watch 跳过 `tool.isMeasure`）。
 - **MapCanvas 的图层同步 / 草稿 / 量测同步不要用 `map.isStyleLoaded()` 当门**：MapLibre 在瓦片或 source 加载中也会让它返回 false，会静默跳过同步（曾导致新增图层不显示、完成后总长徽标不刷新）。统一用 map `load` 后置位的 `mapLoaded` 布尔值判断；`rebuildMap()` 开头重置为 false。
 
-## 阶段 28：手绘 / 样式增强 / 禁旋转 / 双指手势 / 视野锁定 / 参照磁吸（2026-12-25）
+## 阶段 28：手绘 / 样式增强 / 禁旋转 / 双指手势 / 视野锁定（2026-12-25；参照磁吸已于阶段 30 移除）
 
-- **手绘（Wacom 数位板 + 鼠标）**：顶栏几何工具首位新增「手绘」（`toolStore.mode === 'freehand'`）。按住笔/左键拖动画线，实时预览在 `__pen` source 的 `__pen-trail / __pen-case / __pen-snap / __pen-dot / __pen-start` 五层（始终置于所有图层之上，`bringDraftToFront` 包含 PEN 层）。**不做压感变宽**（压感字段忽略）；采样用原始 pointer + `getCoalescedEvents()` 按 1.2px 步进。松手 `stitchStroke` → `resolveClosure` → `layerStore.appendFeature`（当前活动层可编辑则并入，否则自动建「绘制图层」）。Ctrl+Z 撤销上一笔手绘（`freehandUndo` 栈，草稿存在时仍优先撤草稿点），Esc 取消/退出；手绘时按住空格 / 中键用自有 `pan` 临时平移（笔侧键在 WebView2 里收不到，阶段 29 实测；纯笔导航见阶段 29）。触屏手指在画布上默认不绘制、不落点。
-- **自动闭合成面**：主规则是「首尾相交即闭合，闭合外多余的线尾自动裁掉」：笔尾离笔画前段 ≤80px 且 前缀+笔尾 ≤ 全长 1/3、回路 ≥30px、回路为简单多边形且面积 ≥16px² 时取最短有效回路；端点吸附首点（≤12px）只做兜底；命中后生成闭合 Polygon ring 并 toast「已自动闭合成面」。阈值常量集中在 `src/lib/handdraw.ts`，纯算法单测在 `handdraw.spec.ts` / `snap.spec.ts`。
+- **手绘（Wacom 数位板 + 鼠标）**：顶栏几何工具首位新增「手绘」（`toolStore.mode === 'freehand'`）。按住笔/左键拖动画线，实时预览在 `__pen` source 的 `__pen-trail / __pen-start` 两层（阶段 30 已去掉参照磁吸的 `case / snap / dot` 三层）（始终置于所有图层之上，`bringDraftToFront` 包含 PEN 层）。**不做压感变宽**（压感字段忽略）；采样用原始 pointer + `getCoalescedEvents()` 按 1.2px 步进。松手 `stitchStroke` → `resolveClosure` → `layerStore.appendFeature`（当前活动层可编辑则并入，否则自动建「绘制图层」）。Ctrl+Z 撤销上一笔手绘（`freehandUndo` 栈，草稿存在时仍优先撤草稿点），Esc 取消/退出；手绘时按住空格 / 中键用自有 `pan` 临时平移（笔侧键在 WebView2 里收不到，阶段 29 实测；纯笔导航见阶段 29）。触屏手指在画布上默认不绘制、不落点。
+- **自动闭合成面**：主规则是「首尾相交即闭合，闭合外多余的线尾自动裁掉」：笔尾离笔画前段 ≤80px 且 前缀+笔尾 ≤ 全长 1/3、回路 ≥30px、回路为简单多边形且面积 ≥16px² 时取最短有效回路；端点吸附首点（≤12px）只做兜底；命中后生成闭合 Polygon ring 并 toast「已自动闭合成面」。阈值常量集中在 `src/lib/handdraw.ts`，纯算法单测在 `handdraw.spec.ts`。
 - **样式解析与渲染**：`src/lib/style.ts` 统一解析点/线/面样式（旧工程缺字段时回退 color/opacity/width；`geoTypeOf` 归一 Multi* 为 geometry-type；`dashArray` 实线/虚线/点线按线宽缩放；`CASING_EXTRA = 1.6` 外描边加宽）。`LayerStyle` 新增可选 `dash / casing / casingColor / fillColor / fillOpacity / strokeColor / strokeOpacity / strokeWidth / strokeDash / strokeCasing`；Rust `styles` 透传 JSON，不改 schema。MapCanvas 每类几何层加 `filter: ['==', ['geometry-type'], geo]`；面拆成 fill（无 outline）+ 可选 `-case` 白/深衬底线 + `-line` 边线；线同理；新绘制面默认「边线 100% + 填充 22%」。`StylePanel` 按图层实际存在的几何类型分「点样式 / 线样式 / 面样式」三组（`focusGroup` 依 `layerStore.lastAppendedKind` 定位），工具条保留。
 - **彻底关闭旋转**：Map 选项 `maxPitch: 0`、`dragRotate: false`、`pitchWithRotate: false`、`touchZoomRotate: false`、`touchPitch: false`、`keyboard: false`；`NavigationControl({ showCompass: false })` 只留 +/−；`applyViewport` 与 `moveend` 强制 bearing/pitch = 0；右键菜单 `preventDefault`。**不要恢复罗盘或任何旋转/俯仰入口**。
 - **自实现双指手势**（不用 MapLibre 自带触摸）：容器捕获阶段 `touchstart/touchmove/touchend/touchcancel` 拦截并 `preventDefault`，CSS `touch-action: none`。两指落下记 `d0`、中点与中点下地理点，`z = clamp(zoom0 + log2(d/d0))`，平移按锚点公式换算保持指下地理点不漂移；三指或中途抬指本轮作废（`awaitAllUp`），需两指全部离开才能开始下一轮；不旋转不倾斜。单指触控默认不触发任何地图操作；笔优先（笔按下/刚抬笔 350ms 内丢弃触控）。**硬件前提**：双指手势只响应 Windows 原生触摸输入（笔记本触控屏 / 触控数位屏）；纯笔数位板没有触控传感器（如本机 Wacom Intuos BT M / CTL-6100WL，`VID_056A&PID_0378`，HID 仅有笔与数字化器集合），物理上发不出双指触点，不能靠代码解决。已用系统级触摸注入（`InjectSyntheticPointerInput`）验证 Windows 触摸 → WebView2 → 手势链路可用。
-- **图钉（视野锁定）**：画布右上角 `.map-controls` 控件列（缩放按钮下方，`top: 76px`）两个 29×29 按钮：图钉（`toolStore.viewLocked`，锁定后禁止拖动/滚轮缩放/双击缩放/boxZoom，绘制、样式、量测、切底图、叠加层开关照常；不持久化，再点解锁）与磁铁（`toolStore.refSnap`）。`applyInteractionState()` 统一控制 `dragPan/scrollZoom/boxZoom/doubleClickZoom`，改交互状态只走它。
-- **参照磁吸（参照模式）**：`toolStore.refSnap` 默认关、仅本次会话、只影响手绘。`src/lib/snap.ts` 的 `SnapIndex`（网格索引，构造支持 `clip` 只索引视口外扩 60px 的单元）索引所有可见矢量层（线要素 + 多边形边线，排除当前可编辑层，`layerStore.activeId` / 样式同步 / 移动结束 / load 时 `invalidateRefIndex()`）。笔尖进 12px 吸附、离开 ≥20px 才松开；吸附段蓝色 + 白衬底 + 圆点高亮；松手后 `stitchStroke` 用 `subPath` 把吸附段还原为参照线自身的顶点（结尾只去重，**不要再整体 RDP 抽稀**，会抽掉参照线顶点）；按住 Alt 临时不吸。
+- **图钉（视野锁定）**：画布右上角 `.map-controls` 控件列（缩放按钮下方，`top: 76px`）只有一个 29×29 图钉按钮（`toolStore.viewLocked`，锁定后禁止拖动/滚轮缩放/双击缩放/boxZoom，绘制、样式、量测、切底图、叠加层开关照常；不持久化，再点解锁；磁铁已于阶段 30 移除）。`applyInteractionState()` 统一控制 `dragPan/scrollZoom/boxZoom/doubleClickZoom`，改交互状态只走它。
+- **参照磁吸已整套移除（阶段 30）**：用户实测「吸附功能好像没用」，已删除 `src/lib/snap.ts`、`snap.spec.ts`、`toolStore.refSnap`、`MapControls` 磁铁按钮、`MapCanvas` 的 `refIndex / getRefIndex / invalidateRefIndex / featureIntersectsView` 与 `__pen` 吸附高亮层；**不要加回或引用这些符号**。手绘只保留平滑 + RDP 抽稀与 `resolveClosure` 的端点自动闭合兜底（≤12px，非参照线磁吸）。
 - **未检测数位板提示**：**不置灰按钮、不弹窗**（鼠标也能手绘）。`toolStore.penSeen` 懒检测——只有收到 `pointerType === 'pen'` 才置 true；进入手绘模式且 `!penSeen` 时在画布顶部手绘操作提示下方显示琥珀色 `.pen-hint` 横幅：「未检测到数位板：现在可用鼠标手绘；若数位板已连接仍见此提示，请检查 Wacom 驱动是否启用 Windows Ink」。纯鼠标用户同样可用（只是会看到这行提示），一旦笔上报过原生 pen 事件 `penSeen` 置位，本次会话不再显示。
 - **笔/手指检测（临时诊断面板）**：`文件 ▾ → 笔/手指检测（临时）` 切换 `toolStore.pointerDebug`，画布左上浮层 `.pointer-debug` 实时显示最近 pointer 事件、按下中的笔/手指/鼠标数量与本次是否识别到 pen，用于确认 Wacom 驱动是否按原生 Pointer Events 上报（若笔只报 mouse 说明驱动用鼠标模拟，双指也收不到）。仅诊断用，非长期 UI。
-- **测试**：`src/__tests__/snap.spec.ts`、`handdraw.spec.ts`、`style.spec.ts` 覆盖索引/吸附/闭合裁剪/样式解析；`MapCanvas` 保持「改渲染字段就同步 `style.ts`」。
+- **测试**：`src/__tests__/handdraw.spec.ts`、`style.spec.ts` 覆盖平滑抽稀/闭合裁剪/样式解析；`MapCanvas` 保持「改渲染字段就同步 `style.ts`」。
 
 ## 阶段 29：纯笔导航（2026-12-26）
 
@@ -139,3 +139,11 @@ npm run tauri build  # 正式打包（release exe + NSIS 安装包）
 - **兼容 click / dblclick 拦截（必须保留）**：`pointerdown` 的 `preventDefault()` 不会阻止浏览器在笔结束后补发 `click`/`dblclick`，MapLibre 会因此对笔双击再放大一档（实测叠加 +1）或重复触发点击。处理：笔 `pointerdown` / `pointerup` / `pointercancel` 时置 `penCompatBlockUntil = now + 450~500ms`，容器捕获阶段 `blockPenCompatClick` 拦掉此窗口内的 `click` / `dblclick`（`stopPropagation + preventDefault`）；只影响笔，鼠标双击缩放与画线点击不变。`firePenClick` 内用 `suppressClickUntil` 0→`now+160` 包裹，防止自制 click 与兼容 click 重复加点。
 - **笔的交互路径已与鼠标分开**：鼠标仍走 MapLibre 自带 dragPan / 点击（`onPointerDown` 鼠标分支只在手绘模式接管）；笔在非手绘模式的平移/双击缩放/轻点全部在 `MapCanvas` 自有 pointer 管线里（`tryStartPenPan` / `tryStartPenZoom` / `movePenZoom` / `firePenClick` / `firePenDblClick` / `handlePenUp` / `clearPenNav`），改交互时两侧都要同步。`clearPenNav()` 在模式切换、失焦、取消、重建地图时清理；`zoomByKey / panByKey` 与手势一样 `emit('interact')` 收敛底图卡。
 - **真机验证（CDP 注入 `pointerType: 'pen'`）**：笔双击 = 精确 +1 档；双击上拖 80px = +0.8 档、下拖 40px = −0.4 档（锚点不动）；浏览/点模式笔拖平移（zoom 不变、不落点）；`=` / `-` 缩放、`ArrowUp`×3 中心向北、`H` 切手绘（顶部提示更新）；手绘笔拖落线；手绘中双击上拖 +0.64 不多出要素；画点模式笔轻点仅 1 个 Point；画线模式 A/B/C 轻点 + C 快速双击 → 3 点 LineString；图钉锁定后笔拖/笔双击/按键/鼠标拖/滚轮全部无效；解锁后鼠标拖 pan、鼠标滚轮 zoom、鼠标画点、鼠标手绘均正常。测试产生的图层与视口从 `backup-stage29` 恢复（用户当时的首尔视口、2 个叠加层、空图层）。
+
+## 阶段 30：去掉参照磁吸（2026-12-26）
+
+- 起因：用户反馈阶段 29 纯笔导航「基本正常」，但「吸附的功能好像没用，感觉没用就去掉算了」。
+- 删除：`src/lib/snap.ts`（`SnapIndex` / `makeRefPath`）及 `src/__tests__/snap.spec.ts`；`handdraw.ts` 去掉 `SnapAttach` 与吸附段还原，`stitchStroke(samples)` 仅做 3 点平滑 + RDP(0.9px) + 去重（端点自动闭合 `resolveClosure` 的 `kind:'snap'` 兜底保留，属自动闭合成面，不是参照磁吸）。
+- `toolStore.ts` 去掉 `refSnap / toggleRefSnap`；`MapControls.vue` 去掉磁铁按钮、toast 与 `Magnet` 图标，只留图钉；`MapCanvas.vue` 去掉 `refIndex / getRefIndex / invalidateRefIndex / featureIntersectsView`、`SNAP_ENTER / SNAP_LEAVE`、`ActiveStroke.snapped / snapOn / snapIndex`、`altKey` 吸附参数、`__pen-case / __pen-snap / __pen-dot` 三个预览层（`PEN_LAYER_ORDER` 只剩 `__pen-trail / __pen-start`）、`pen-ring-snap` 状态与手绘顶部「参照磁吸已开」提示；`global.css` 删除 `.pen-ring-snap` 并更新注释；`toolStore` 无 `refSnap` 持久化字段，无需数据迁移。
+- 验证：`typecheck`、`vitest`（7 文件 50 passed，`handdraw.spec.ts` 13 项）、`npm run build`、`tauri build` 覆盖安装；真机确认右上角仅图钉一个按钮、手绘落线/自动闭合仍正常、无吸附残留。
+- 文档：`AGENTS.md`、`architecture.md`、`Readme.md`、`.progress.md` 同步。

@@ -3,7 +3,6 @@ import {
   simplifyRDP, smoothRun, resolveClosure, isSimplePolygon, polygonArea, stitchStroke,
   polylineLength, type XY, type StrokeSample,
 } from '@/lib/handdraw'
-import { makeRefPath, SnapIndex } from '@/lib/snap'
 
 function circle(cx: number, cy: number, r: number, n: number, gap = 0): XY[] {
   const pts: XY[] = []
@@ -108,56 +107,26 @@ describe('resolveClosure', () => {
 })
 
 describe('stitchStroke', () => {
-  const idx = new SnapIndex([
-    makeRefPath(0, [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }, { x: 150, y: 30 }], false)!,
-  ])
-
-  it('replaces snapped runs with the reference line vertices', () => {
-    const samples: StrokeSample[] = [
-      { x: 0, y: 20, snap: null },
-      { x: 5, y: 12, snap: null },
-      // 吸附段：沿参照线从 s=10 到 s=110
-      { x: 10, y: 2, snap: { pathId: 0, s: 10 } },
-      { x: 30, y: -1, snap: { pathId: 0, s: 30 } },
-      { x: 50, y: 1, snap: { pathId: 0, s: 50 } },
-      { x: 80, y: 1, snap: { pathId: 0, s: 80 } },
-      { x: 110, y: 3, snap: { pathId: 0, s: 110 } },
-      { x: 120, y: 20, snap: null },
-    ]
-    const pts = stitchStroke(samples, idx)
-    // 必须含有参照线的原始顶点 (50,0)
-    expect(pts.some((p) => Math.abs(p.x - 50) < 1e-6 && Math.abs(p.y) < 1e-6)).toBe(true)
-    // 中间吸附采样 30/80 不在参照线顶点上，不应作为独立顶点保留
-    expect(pts.some((p) => Math.abs(p.x - 30) < 0.5 && Math.abs(p.y) < 0.5)).toBe(false)
-    expect(pts.some((p) => Math.abs(p.x - 80) < 0.5 && Math.abs(p.y) < 0.5)).toBe(false)
-    // 吸附段起点/终点吸附点（s=110 落在 (100,0)→(150,30) 的斜段上）
-    const atStart = idx.pointAt(0, 10)
-    const atEnd = idx.pointAt(0, 110)
-    expect(pts.some((p) => Math.abs(p.x - atStart.x) < 0.6 && Math.abs(p.y - atStart.y) < 0.6)).toBe(true)
-    expect(pts.some((p) => Math.abs(p.x - atEnd.x) < 0.6 && Math.abs(p.y - atEnd.y) < 0.6)).toBe(true)
-  })
-
-  it('honours drawing direction when tracing backwards', () => {
-    const samples: StrokeSample[] = [
-      { x: 110, y: 2, snap: { pathId: 0, s: 110 } },
-      { x: 80, y: 1, snap: { pathId: 0, s: 80 } },
-      { x: 50, y: 1, snap: { pathId: 0, s: 50 } },
-      { x: 20, y: 0, snap: { pathId: 0, s: 20 } },
-    ]
-    const pts = stitchStroke(samples, idx)
-    expect(pts[0].x).toBeCloseTo(idx.pointAt(0, 110).x, 5)
-    expect(pts[pts.length - 1].x).toBeCloseTo(20, 5)
-    const i50 = pts.findIndex((p) => Math.abs(p.x - 50) < 1e-6)
-    const i30ish = pts.findIndex((p) => Math.abs(p.x - 30) < 0.5)
-    expect(i50).toBeGreaterThan(-1)
-    expect(i30ish).toBe(-1)
-  })
-
-  it('keeps freehand runs smoothed and simplified without snapping', () => {
+  it('smooths and simplifies a freehand stroke', () => {
     const samples: StrokeSample[] = []
-    for (let i = 0; i <= 50; i++) samples.push({ x: i * 2, y: Math.sin(i) * 0.4, snap: null })
-    const pts = stitchStroke(samples, null)
+    for (let i = 0; i <= 50; i++) samples.push({ x: i * 2, y: Math.sin(i) * 0.4 })
+    const pts = stitchStroke(samples)
     expect(pts.length).toBeLessThan(12)
     expect(polylineLength(pts)).toBeCloseTo(100, 0)
+    expect(pts[0]).toEqual({ x: 0, y: 0 })
+  })
+
+  it('keeps endpoints and deduplicates repeated samples', () => {
+    const pts = stitchStroke([
+      { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 10, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 0 },
+    ])
+    expect(pts[0]).toEqual({ x: 0, y: 0 })
+    expect(pts[pts.length - 1]).toEqual({ x: 20, y: 0 })
+    expect(pts).toHaveLength(2)
+  })
+
+  it('handles empty and single-sample strokes', () => {
+    expect(stitchStroke([])).toEqual([])
+    expect(stitchStroke([{ x: 3, y: 4 }])).toEqual([{ x: 3, y: 4 }])
   })
 })

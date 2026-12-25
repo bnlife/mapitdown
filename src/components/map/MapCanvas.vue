@@ -22,9 +22,8 @@ import { DEFAULT_STYLE } from '@/types'
 import {
   CASING_EXTRA, dashArray, geoTypeOf, resolveAreaStyle, resolveLineStyle, resolvePointStyle,
 } from '@/lib/style'
-import { makeRefPath, SnapIndex, type RefPath, type XY } from '@/lib/snap'
 import {
-  resolveClosure, stitchStroke, SNAP_CLOSE_DIST, type SnapAttach, type StrokeSample,
+  resolveClosure, stitchStroke, SNAP_CLOSE_DIST, type StrokeSample, type XY,
 } from '@/lib/handdraw'
 
 const sourceStore = useSourceStore()
@@ -50,10 +49,10 @@ const mapDragging = ref(false)
 const COORD_TIP_FLIP_X = 150
 const COORD_TIP_FLIP_Y = 48
 
-/** 手绘模式的笔尖圆环：Wacom 悬停时跟随笔尖，吸附时变蓝、靠近起点可闭合时变绿放大 */
+/** 手绘模式的笔尖圆环：Wacom 悬停时跟随笔尖，靠近起点可闭合时变绿放大 */
 const penRingEl = ref<HTMLDivElement | null>(null)
 const ringVisible = ref(false)
-const ringMode = ref<'' | 'snap' | 'close'>('')
+const ringMode = ref<'' | 'close'>('')
 
 const coordTip = computed(() => {
   const p = hoverPoint.value
@@ -81,12 +80,9 @@ const MEASURE_LAYER_ORDER = [
 ] as const
 const PEN_SOURCE = '__pen'
 const PEN_LAYER_TRAIL = '__pen-trail'
-const PEN_LAYER_CASE = '__pen-case'
-const PEN_LAYER_SNAP = '__pen-snap'
-const PEN_LAYER_DOT = '__pen-dot'
 const PEN_LAYER_START = '__pen-start'
 const PEN_LAYER_ORDER = [
-  PEN_LAYER_TRAIL, PEN_LAYER_CASE, PEN_LAYER_SNAP, PEN_LAYER_DOT, PEN_LAYER_START,
+  PEN_LAYER_TRAIL, PEN_LAYER_START,
 ] as const
 const OVL_SOURCE_PREFIX = 'ovl-src-'
 const OVL_LAYER_PREFIX = 'ovl-'
@@ -268,8 +264,6 @@ function labelLayerSpec(base: string, source: string, geo: 'Point' | 'LineString
  */
 function syncLayers() {
   if (!map || !mapLoaded) return
-  // 图层数据 / 样式变了，参照磁吸索引下次用时重建（样式改动不会真正影响几何，但重建成本低）
-  invalidateRefIndex()
   const style = map.getStyle()
   // 移除上一轮的自定义图层（草稿层保留）
   for (const l of style.layers ?? []) {
@@ -665,7 +659,7 @@ function scheduleMeasureSync(withLabels: boolean) {
   })
 }
 
-// ===================== 手绘 / 参照磁吸 / 双指手势 / 视野锁定 =====================
+// ===================== 手绘 / 双指手势 / 视野锁定 =====================
 
 interface ActiveStroke {
   pointerId: number
@@ -673,15 +667,10 @@ interface ActiveStroke {
   samples: StrokeSample[]
   lastRawX: number
   lastRawY: number
-  snapped: boolean
-  snapOn: boolean
-  snapIndex: SnapIndex | null
   /** 已绘制屏幕长度（px），用于闭合提示 */
   len: number
 }
 
-const SNAP_ENTER = 12
-const SNAP_LEAVE = 20
 const SAMPLE_STEP = 1.2
 
 let stroke: ActiveStroke | null = null
@@ -748,92 +737,9 @@ let gesture: TouchGesture | null = null
 let gestureRaf = 0
 let awaitAllUp = false
 
-let refIndex: SnapIndex | null = null
-let refIndexDirty = true
 const freehandUndo: { layerId: string; feature: GeoFeature }[] = []
 
-function invalidateRefIndex() {
-  refIndexDirty = true
-}
-
-/** 粗略判断要素的经纬度范围是否与当前视野（外扩 25%）相交，用于跳过离屏要素。 */
-function featureIntersectsView(coords: unknown, west: number, south: number, east: number, north: number): boolean {
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  const walk = (c: unknown) => {
-    if (!Array.isArray(c)) return
-    if (typeof c[0] === 'number' && typeof c[1] === 'number') {
-      const x = c[0]
-      const y = c[1]
-      if (x < minX) minX = x
-      if (x > maxX) maxX = x
-      if (y < minY) minY = y
-      if (y > maxY) maxY = y
-      return
-    }
-    for (const item of c) walk(item)
-  }
-  walk(coords)
-  if (!Number.isFinite(minX)) return false
-  return !(maxX < west || minX > east || maxY < south || minY > north)
-}
-
-/**
- * 参照磁吸索引：把可见矢量图层（线要素 + 多边形边线，排除当前正在绘画的图层）投影到屏幕，
- * 懒构建并缓存；图层 / 视野 / 当前图层变化时失效。
- */
-function getRefIndex(): SnapIndex | null {
-  if (!map || !mapLoaded) return null
-  if (!refIndexDirty) return refIndex
-  refIndexDirty = false
-  refIndex = null
-  const active = layerStore.active
-  const excludeId = active && !active.builtinId ? active.id : ''
-  const b = map.getBounds()
-  const lngSpan = Math.max(0.01, b.getEast() - b.getWest())
-  const latSpan = Math.max(0.01, b.getNorth() - b.getSouth())
-  const west = b.getWest() - lngSpan * 0.25
-  const east = b.getEast() + lngSpan * 0.25
-  const south = b.getSouth() - latSpan * 0.25
-  const north = b.getNorth() + latSpan * 0.25
-  const paths: RefPath[] = []
-  const addPath = (coords: unknown, closed: boolean) => {
-    if (!Array.isArray(coords) || coords.length < 2) return
-    const pts: XY[] = []
-    for (const c of coords as unknown[]) {
-      if (!Array.isArray(c) || typeof c[0] !== 'number' || typeof c[1] !== 'number') return
-      if (!Number.isFinite(c[0]) || !Number.isFinite(c[1])) return
-      const p = map!.project([c[0], c[1]] as [number, number])
-      pts.push({ x: p.x, y: p.y })
-    }
-    const rp = makeRefPath(paths.length, pts, closed)
-    if (rp) paths.push(rp)
-  }
-  for (const l of layerStore.layers) {
-    if (!l.visible || l.id === excludeId) continue
-    for (const f of l.collection.features) {
-      const g = f.geometry as { type?: string; coordinates?: unknown } | undefined
-      if (!g || !g.coordinates) continue
-      const type = g.type
-      if (type !== 'LineString' && type !== 'MultiLineString' && type !== 'Polygon' && type !== 'MultiPolygon') continue
-      if (!featureIntersectsView(g.coordinates, west, south, east, north)) continue
-      if (type === 'LineString') addPath(g.coordinates, false)
-      else if (type === 'MultiLineString') for (const part of g.coordinates as unknown[]) addPath(part, false)
-      else if (type === 'Polygon') for (const ring of g.coordinates as unknown[]) addPath(ring, true)
-      else for (const poly of g.coordinates as unknown[]) for (const ring of poly as unknown[]) addPath(ring, true)
-    }
-  }
-  if (!paths.length) return null
-  const el = container.value
-  const w = el?.clientWidth ?? 0
-  const h = el?.clientHeight ?? 0
-  refIndex = new SnapIndex(paths, 24, { minX: -60, minY: -60, maxX: w + 60, maxY: h + 60 })
-  return refIndex
-}
-
-/** 手绘实时预览图层：普通笔迹（橙）、吸附段（蓝 + 白衬底 + 圆点）、起点（绿）。 */
+/** 手绘实时预览图层：普通笔迹（橙）+ 起点（绿）。 */
 function ensurePenLayers() {
   if (!map || !mapLoaded) return
   if (map.getSource(PEN_SOURCE)) return
@@ -843,26 +749,6 @@ function ensurePenLayers() {
     filter: ['==', ['get', 'kind'], 'trail'],
     layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: { 'line-color': '#f59e0b', 'line-width': 2.2, 'line-opacity': 0.95 },
-  })
-  map.addLayer({
-    id: PEN_LAYER_CASE, type: 'line', source: PEN_SOURCE,
-    filter: ['==', ['get', 'kind'], 'snap'],
-    layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.92 },
-  })
-  map.addLayer({
-    id: PEN_LAYER_SNAP, type: 'line', source: PEN_SOURCE,
-    filter: ['==', ['get', 'kind'], 'snap'],
-    layout: { 'line-join': 'round', 'line-cap': 'round' },
-    paint: { 'line-color': '#2563eb', 'line-width': 2.8 },
-  })
-  map.addLayer({
-    id: PEN_LAYER_DOT, type: 'circle', source: PEN_SOURCE,
-    filter: ['==', ['get', 'kind'], 'snapdot'],
-    paint: {
-      'circle-radius': 2.4, 'circle-color': '#2563eb',
-      'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1,
-    },
   })
   map.addLayer({
     id: PEN_LAYER_START, type: 'circle', source: PEN_SOURCE,
@@ -887,33 +773,6 @@ function buildPenFeatures(): Record<string, unknown>[] {
     feats.push({ type: 'Feature', properties: { kind: 'trail' }, geometry: { type: 'LineString', coordinates: trail } })
   }
   feats.push({ type: 'Feature', properties: { kind: 'start' }, geometry: { type: 'Point', coordinates: trail[0] } })
-  let i = 0
-  while (i < s.samples.length) {
-    const att = s.samples[i].snap
-    if (!att) {
-      i++
-      continue
-    }
-    const pid = att.pathId
-    let j = i
-    while (j + 1 < s.samples.length) {
-      const nx = s.samples[j + 1].snap
-      if (!nx || nx.pathId !== pid) break
-      j++
-    }
-    if (j > i) {
-      const seg = s.samples.slice(i, j + 1).map((p) => toLL(p))
-      feats.push({ type: 'Feature', properties: { kind: 'snap' }, geometry: { type: 'LineString', coordinates: seg } })
-      const step = Math.max(1, Math.ceil((j - i) / 10))
-      for (let k = i; k <= j; k += step) {
-        feats.push({ type: 'Feature', properties: { kind: 'snapdot' }, geometry: { type: 'Point', coordinates: trail[k] } })
-      }
-      feats.push({ type: 'Feature', properties: { kind: 'snapdot' }, geometry: { type: 'Point', coordinates: trail[j] } })
-    } else {
-      feats.push({ type: 'Feature', properties: { kind: 'snapdot' }, geometry: { type: 'Point', coordinates: trail[i] } })
-    }
-    i = j + 1
-  }
   return feats
 }
 
@@ -1013,7 +872,7 @@ function noteWheel(e: WheelEvent) {
   renderDebugInfo()
 }
 
-/** 更新笔尖圆环（位置 + 状态：普通 / 吸附蓝 / 靠近起点可闭合绿）。 */
+/** 更新笔尖圆环（位置 + 状态：普通 / 靠近起点可闭合绿）。 */
 function refreshRing(e: PointerEvent, onCanvas: boolean) {
   const el = penRingEl.value
   if (!el || !container.value) {
@@ -1031,68 +890,42 @@ function refreshRing(e: PointerEvent, onCanvas: boolean) {
   el.style.left = `${x}px`
   el.style.top = `${y}px`
   ringVisible.value = true
-  let mode: '' | 'snap' | 'close' = ''
+  let mode: '' | 'close' = ''
   if (stroke) {
-    if (stroke.snapped) mode = 'snap'
-    else {
-      const first = stroke.samples[0]
-      if (first && stroke.len >= 30 && Math.hypot(x - first.x, y - first.y) <= SNAP_CLOSE_DIST) mode = 'close'
-    }
-  } else if (toolStore.refSnap && !e.altKey) {
-    const idx = getRefIndex()
-    if (idx && idx.nearest(x, y, SNAP_ENTER)) mode = 'snap'
+    const first = stroke.samples[0]
+    if (first && stroke.len >= 30 && Math.hypot(x - first.x, y - first.y) <= SNAP_CLOSE_DIST) mode = 'close'
   }
   if (ringMode.value !== mode) ringMode.value = mode
 }
 
-function pushStrokePoint(cx: number, cy: number, altKey: boolean, force = false): boolean {
+function pushStrokePoint(cx: number, cy: number, force = false): boolean {
   const s = stroke
   if (!s) return false
   if (!force && Math.hypot(cx - s.lastRawX, cy - s.lastRawY) < SAMPLE_STEP) return false
   s.lastRawX = cx
   s.lastRawY = cy
-  let px = cx
-  let py = cy
-  let attach: SnapAttach | null = null
-  if (s.snapOn && s.snapIndex && !altKey) {
-    const hit = s.snapIndex.nearest(cx, cy, s.snapped ? SNAP_LEAVE : SNAP_ENTER)
-    if (hit) {
-      px = hit.x
-      py = hit.y
-      attach = { pathId: hit.pathId, s: hit.s }
-      s.snapped = true
-    } else {
-      s.snapped = false
-    }
-  } else {
-    s.snapped = false
-  }
   const last = s.samples[s.samples.length - 1]
   if (last) {
-    if (!attach && !last.snap && Math.hypot(px - last.x, py - last.y) < 0.8 && !force) return false
-    s.len += Math.hypot(px - last.x, py - last.y)
+    if (Math.hypot(cx - last.x, cy - last.y) < 0.8 && !force) return false
+    s.len += Math.hypot(cx - last.x, cy - last.y)
   }
-  s.samples.push({ x: px, y: py, snap: attach })
+  s.samples.push({ x: cx, y: cy })
   return true
 }
 
 function startStroke(e: PointerEvent) {
   if (!map || !mapLoaded || !container.value) return
   const rect = container.value.getBoundingClientRect()
-  const snapOn = toolStore.refSnap
   stroke = {
     pointerId: e.pointerId,
     pointerType: e.pointerType,
     samples: [],
     lastRawX: -1e9,
     lastRawY: -1e9,
-    snapped: false,
-    snapOn,
-    snapIndex: snapOn ? getRefIndex() : null,
     len: 0,
   }
-  pushStrokePoint(e.clientX - rect.left, e.clientY - rect.top, e.altKey, true)
-  ringMode.value = stroke.snapped ? 'snap' : ''
+  pushStrokePoint(e.clientX - rect.left, e.clientY - rect.top, true)
+  ringMode.value = ''
   schedulePenPreview()
 }
 
@@ -1103,7 +936,7 @@ function cancelStroke() {
   clearPenPreview()
 }
 
-/** 松手判定：抽稀/磁吸替换 → 首尾相交裁尾闭合 / 端点吸附闭合 → 落成面或线。 */
+/** 松手判定：抽稀平滑 → 首尾相交裁尾闭合 / 端点吸附闭合 → 落成面或线。 */
 function finishStroke() {
   const s = stroke
   stroke = null
@@ -1112,7 +945,7 @@ function finishStroke() {
     clearPenPreview()
     return
   }
-  const stitched = stitchStroke(s.samples, s.snapIndex)
+  const stitched = stitchStroke(s.samples)
   const res = resolveClosure(stitched)
   if (res.kind === 'discard') {
     clearPenPreview()
@@ -1530,7 +1363,7 @@ function onWindowPointerMove(e: PointerEvent) {
     const evs = list && list.length ? list : [e]
     let changed = false
     for (const ev of evs) {
-      if (pushStrokePoint(ev.clientX - rect.left, ev.clientY - rect.top, ev.altKey)) changed = true
+      if (pushStrokePoint(ev.clientX - rect.left, ev.clientY - rect.top)) changed = true
     }
     if (changed) schedulePenPreview()
   }
@@ -1670,7 +1503,6 @@ function rebuildMap() {
   stopPan()
   cancelGesture()
   clearPenNav()
-  invalidateRefIndex()
   mapLoaded = false
   hoverPoint.value = null
   mapDragging.value = false
@@ -1700,15 +1532,14 @@ function rebuildMap() {
     // PNG 导出需要保留绘图缓冲区，否则 toDataURL 会得到空白
     canvasContextAttributes: { preserveDrawingBuffer: true },
   })
-  // 导航控件放右上角（只留 + / −，罗盘已去掉）；图钉与参照磁吸在 MapControls 里接在下面
+  // 导航控件放右上角（只留 + / −，罗盘已去掉）；图钉在 MapControls 里接在下面
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-left')
   applyInteractionState()
 
   map.on('load', () => {
     mapLoaded = true
-    invalidateRefIndex()
-    syncLayers()
+      syncLayers()
   })
   map.on('mousemove', (e) => {
     toolStore.setCursor([e.lngLat.lng, e.lngLat.lat])
@@ -1744,16 +1575,14 @@ function rebuildMap() {
   })
   map.on('dragend', () => {
     mapDragging.value = false
-    invalidateRefIndex()
-  })
+    })
   map.on('moveend', () => {
     if (!map) return
     const c = map.getCenter()
     projectStore.setViewport({
       center: [c.lng, c.lat], zoom: map.getZoom(), bearing: 0, pitch: 0,
     })
-    invalidateRefIndex()
-  })
+    })
   map.on('click', onMapClick)
   map.on('dblclick', (e) => {
     if (toolStore.isDrawing) {
@@ -2150,7 +1979,6 @@ watch(() => toolStore.pointerDebug, (on) => {
   toolStore.setPointerInfo('')
   for (const k of Object.keys(debugSeen) as (keyof typeof debugSeen)[]) debugSeen[k] = false
 })
-watch(() => layerStore.activeId, () => invalidateRefIndex())
 watch(() => toolStore.measureFinished, () => syncDraft())
 watch(() => toolStore.draft.length, () => syncDraft())
 // 底图切换 → 重建地图（视口与图层栈由 store 恢复）
@@ -2197,8 +2025,7 @@ const ready = computed(() => !!sourceStore.active)
     <div v-if="toolStore.isFreehand"
       class="pointer-events-none absolute left-1/2 top-3 z-10 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-col items-center gap-1.5">
       <div class="rounded-md border bg-card px-3 py-1.5 text-center text-xs shadow-sm">
-        笔或鼠标按住拖动画线，首尾相交自动闭合成面 · 双击并按住上下拖缩放 · 空格拖动平移 · Ctrl+Z 撤销上一笔 · Esc 退出<span
-          v-if="toolStore.refSnap"> · 参照磁吸已开（Alt 临时不吸）</span>
+        笔或鼠标按住拖动画线，首尾相交自动闭合成面 · 双击并按住上下拖缩放 · 空格拖动平移 · Ctrl+Z 撤销上一笔 · Esc 退出
       </div>
       <div v-if="!toolStore.penSeen" class="pen-hint">
         <Tablet class="size-3.5 shrink-0" />
@@ -2206,9 +2033,9 @@ const ready = computed(() => !!sourceStore.active)
       </div>
     </div>
 
-    <!-- 手绘笔尖圆环：笔悬停时跟随笔尖；吸附参照线变蓝，靠近起点可闭合成面时变大变绿 -->
+    <!-- 手绘笔尖圆环：笔悬停时跟随笔尖；靠近起点可闭合成面时变大变绿 -->
     <div v-show="ringVisible" ref="penRingEl"
-      :class="['pen-ring', ringMode === 'snap' && 'pen-ring-snap', ringMode === 'close' && 'pen-ring-close']" />
+      :class="['pen-ring', ringMode === 'close' && 'pen-ring-close']" />
 
     <!-- 临时诊断：笔 / 手指 / 鼠标原始指针读数（文件菜单开启，确认数位板驱动是否按原生方式上报） -->
     <div v-if="toolStore.pointerDebug" class="pointer-debug">

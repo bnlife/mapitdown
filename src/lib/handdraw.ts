@@ -1,21 +1,12 @@
 // 手绘笔迹后处理（全部在屏幕像素空间完成，最后再转回经纬度）：
-// 采样平滑 → 抽稀简化 → 参照磁吸替换 → 闭合判定（首尾相交裁掉多余笔头笔尾，端点吸附兜底）。
+// 采样平滑 → 抽稀简化 → 闭合判定（首尾相交裁掉多余笔头笔尾，端点吸附兜底）。
 
-import { SnapIndex, type XY } from './snap'
-
-export type { XY }
-
-export interface SnapAttach {
-  pathId: number
-  s: number
-}
-
-export interface StrokeSample {
-  /** 笔尖实际显示位置（吸附时为吸附点） */
+export interface XY {
   x: number
   y: number
-  snap: SnapAttach | null
 }
+
+export type StrokeSample = XY
 
 /** 总长过短视为误触 */
 export const MIN_STROKE_LEN = 8
@@ -51,7 +42,7 @@ export function dedupeXY(pts: XY[], eps = 0.05): XY[] {
   return out
 }
 
-/** 保留首尾的 3 点加权平滑（只用于手绘散点，参照线顶点不动）。 */
+/** 保留首尾的 3 点加权平滑（只用于手绘散点）。 */
 export function smoothRun(pts: XY[], passes = 1): XY[] {
   if (pts.length < 3) return pts.map((p) => ({ x: p.x, y: p.y }))
   let cur = pts.map((p) => ({ x: p.x, y: p.y }))
@@ -270,51 +261,10 @@ export function resolveClosure(input: XY[]): ClosureResult {
 
 /**
  * 把一次手绘的采样点拼成最终屏幕折线：
- * - 未吸附的连续采样：平滑 + RDP 抽稀；
- * - 吸附到同一条参照线的连续采样：整段替换成参照线自身的顶点（含两端吸附点，按绘制方向取子路径）。
+ * 3 点加权平滑 → RDP 抽稀（0.9px）→ 去重。
  */
-export function stitchStroke(samples: StrokeSample[], index: SnapIndex | null): XY[] {
-  const out: XY[] = []
-  const push = (p: XY) => {
-    const last = out[out.length - 1]
-    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.05) out.push({ x: p.x, y: p.y })
-  }
-  let i = 0
-  while (i < samples.length) {
-    const s = samples[i]
-    if (s.snap && index && s.snap.pathId < index.paths.length) {
-      const pathId = s.snap.pathId
-      let j = i
-      while (j + 1 < samples.length) {
-        const nx = samples[j + 1].snap
-        if (!nx || nx.pathId !== pathId) break
-        j++
-      }
-      const firstS = s.snap.s
-      const lastS = samples[j].snap!.s
-      let dir: 1 | -1 | 0 = 0
-      if (j > i) {
-        let sum = 0
-        let prev = firstS
-        for (let k = i + 1; k <= j; k++) {
-          const cur = samples[k].snap!.s
-          sum += index.shortestDelta(pathId, prev, cur)
-          prev = cur
-        }
-        dir = sum >= 0 ? 1 : -1
-      }
-      for (const p of index.subPath(pathId, firstS, lastS, dir)) push(p)
-      i = j + 1
-      continue
-    }
-    let j = i
-    while (j + 1 < samples.length && !samples[j + 1].snap) j++
-    let run: XY[] = []
-    for (let k = i; k <= j; k++) run.push({ x: samples[k].x, y: samples[k].y })
-    run = simplifyRDP(smoothRun(run, 1), 0.9)
-    for (const p of run) push(p)
-    i = j + 1
-  }
-  // 只去重，不再整体抽稀：参照线顶点必须原样保留（形状才与参照线完全重合）
-  return dedupeXY(out, 0.05)
+export function stitchStroke(samples: StrokeSample[]): XY[] {
+  if (samples.length <= 2) return dedupeXY(samples.map((p) => ({ x: p.x, y: p.y })), 0.05)
+  const run = samples.map((p) => ({ x: p.x, y: p.y }))
+  return dedupeXY(simplifyRDP(smoothRun(run, 1), 0.9), 0.05)
 }

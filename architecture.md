@@ -19,12 +19,12 @@ src/
 │   │   ├── OverlayChips.vue ← 顶栏叠加层图标开关（chips，常驻展开，悬停 Tooltip 显字）
 │   └── SourceManagerDialog.vue ← 自定义图源 / 缓存统计 / 清空缓存
 │   ├── map/
-│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、手绘采样吸附闭合、自实现双指手势、纯笔导航（笔拖平移/双击拖缩放/键盘）、测量卡
+│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、手绘采样平滑抽稀与闭合、自实现双指手势、纯笔导航（笔拖平移/双击拖缩放/键盘）、测量卡
 │   │   ├── LayersPanel.vue  ← 统一图层栈：瓦片叠加层 + 数据图层混合排序（无独立面板头，头部操作在 App.vue 侧栏头）
 │   │   ├── AddMenu.vue      ← 侧栏「＋ 添加」统一入口：叠加层（多选）/ 内置专题数据 / 导入本地数据
 │   │   ├── BasemapFab.vue   ← 画布右下角底图切换控件（当前底图缩略图 + 底图名，点按打开 BasemapPicker）
 │   │   ├── BasemapPicker.vue ← 底图缩略图控件唤出的网格卡片浮层（单选底图）
-│   │   ├── MapControls.vue  ← 画布右上角控件列（缩放下方）：图钉视野锁定 + 磁铁参照磁吸
+│   │   ├── MapControls.vue  ← 画布右上角控件列（缩放下方）：图钉视野锁定
 │   │   └── StylePanel.vue   ← 活动图层样式：按几何类型分点/线/面三组（色块、不透明度、线宽/线型、外描边、面填充与边线分离）
 │   ├── ui/                  ← shadcn-vue 组件源码
 │   └── (无 Toolstrip / SourcesPanel，图标条与图源面板已移除)
@@ -34,7 +34,7 @@ src/
 │   ├── layerStore.ts        ← 图层集合、批量导入、内置专题层、样式、绘制追加、revision 标记
 │   ├── projectStore.ts      ← 工程名 / 路径 / 视口 / 脏标记 / 统一图层栈
 │   ├── taskStore.ts         ← 任务列表 / 当前任务 / 自动保存（防抖）/ flush / 新建 / 导入 / 重命名 / 删除
-│   └── toolStore.ts         ← 工具模式、暗黑/专注模式、光标、量测文案、草稿坐标、视野锁定/参照磁吸/笔检测/诊断面板
+│   └── toolStore.ts         ← 工具模式、暗黑/专注模式、光标、量测文案、草稿坐标、视野锁定/笔检测/诊断面板
 ├── bridge/                  ← Tauri invoke 收口层
 │   ├── tiles.ts             ← 图源与瓦片命令
 │   ├── geom.ts              ← 量测命令
@@ -47,8 +47,7 @@ src/
 ├── lib/builtin.ts           ← 内置专题数据集注册、bbox、strip/hydrate（任务只存引用）
 ├── lib/labels.ts            ← 标注字段推断 pickLabelProperty（feature 属性 → 名称字段，找不到返回 null）
 ├── lib/style.ts             ← 样式解析/默认值：点/线/面样式、线型 dashArray、外描边加宽、geoTypeOf、defaultStyleForKind
-├── lib/snap.ts              ← 参照线网格索引 SnapIndex（nearest / shortestDelta / pointAt / subPath / dedupeXY）
-├── lib/handdraw.ts          ← 手绘笔画：平滑/抽稀、参照段还原 stitchStroke、自动闭合裁剪 resolveClosure
+├── lib/handdraw.ts          ← 手绘笔画：平滑/抽稀 stitchStroke、自动闭合裁剪 resolveClosure
 ├── data/builtin/            ← 内置专题 GeoJSON（heritage-cn-national.geojson：OSM 国保 562 点）
 ├── types/index.ts           ← 全局类型与默认样式/调色板
 └── styles/global.css        ← Tailwind v4 @theme inline + 亮暗双主题 + 语义类
@@ -195,13 +194,10 @@ data_dir/tasks/
 
 ```
 顶栏「手绘」→ toolStore.mode = 'freehand'
-  pointerdown(pen/mouse) → ActiveStroke（pointerId / samples / snap 状态）
-    每点：getCoalescedEvents() 按 1.2px 步进 → 若 refSnap 开：SnapIndex.nearest 进 12px 吸 / 出 20px 放
-          → 预览写 __pen source（trail / case / snap / dot / start），rAF 合批
+  pointerdown(pen/mouse) → ActiveStroke（pointerId / samples）
+    每点：getCoalescedEvents() 按 1.2px 步进 → 预览写 __pen source（trail / start），rAF 合批
   空格 / 笔侧键 / 中键 + 拖动 → 自有 pan（map.panBy），不走 MapLibre dragPan
-  pointerup → stitchStroke(samples, snapIndex)：
-       吸附 run 用 SnapIndex.subPath 还原为参照线自身顶点；
-       未吸附 run 平滑 + RDP(0.9px)；最后仅 dedupeXY(0.05)，不再整体抽稀
+  pointerup → stitchStroke(samples)：3 点加权平滑 + RDP(0.9px) → dedupeXY(0.05)
     → resolveClosure：首尾相交自动闭合（裁掉闭合外多余线尾）/ 端点吸附（≤12px）/ 开放 / 丢弃
     → map.unproject → LineString 或闭合 Polygon → layerStore.appendFeature → freehandUndo 压栈
   Ctrl+Z → 有草稿撤点，否则 undoFreehand()（removeFeature 撤销上一笔）
@@ -216,7 +212,7 @@ data_dir/tasks/
 - **双指手势的硬件前提**：只响应 `pointerType === 'touch'` 的指针（Windows 触摸屏 / 触控数位屏）。纯笔数位板（如 Wacom Intuos / Intuos BT 系列）没有触控传感器，双指手势在它上面物理上不可用；需要双指时用笔记本触控屏或触控数位屏，纯笔导航见下节「纯笔导航（阶段 29）」。
 - **无旋转 / 无俯仰不变量**：`maxPitch: 0`、`dragRotate / pitchWithRotate / touchZoomRotate / touchPitch / keyboard` 全关，罗盘不渲染，`applyViewport` 与 `moveend` 强制 `bearing = pitch = 0`。
 - **视野锁定**：`toolStore.viewLocked` 只改 `applyInteractionState()`（dragPan / scrollZoom / boxZoom / doubleClickZoom），绘制/样式/量测/底图/叠加层不受影响。
-- **钩子归属**：`SnapIndex` 只索引可见矢量层（LineString / Polygon 各环），排除当前可编辑层；索引在 `syncLayers`、`moveend`、`layerStore.activeId`、`load` 时失效重建（按视口外扩 60px 裁剪入网格）。
+- **参照磁吸已于阶段 30 整套移除**：不再有 `SnapIndex` / `refSnap` / 磁铁按钮；手绘只保留平滑 + RDP 抽稀与 `resolveClosure` 的端点自动闭合兜底。
 - **样式渲染映射**：`src/lib/style.ts` 解析 → `MapCanvas.syncLayers` 生成每个 kind 的 fill/circle 层 + 可选 `-case`（白/深衬底外描边）+ 线层（dash 按线宽缩放），面同时有 fill 与 line 两类层，靠 `filter: ['==', ['geometry-type'], geo]` 分区。
 
 ### 纯笔导航（阶段 29）
