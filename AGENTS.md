@@ -1,0 +1,107 @@
+# Maploom 项目规范
+
+基于 Tauri v2 + Vue 3 + shadcn-vue 的桌面地图制图工具。用在线栅格瓦片作底图，批量导入矢量数据绘制历史地图 / 行政区划地图。
+
+网络环境在国内，别访问谷歌和维基百科，GitHub 大概率能访问。
+
+## 技术栈
+
+- **前端**: Vue 3 + TypeScript + Vite
+- **UI 组件**: shadcn-vue（基于 Reka UI），style=new-york，baseColor=neutral
+- **样式**: Tailwind CSS v4（`@theme inline` + CSS 变量亮暗双主题）
+- **地图引擎**: MapLibre GL（npm 包，非本地副本）
+- **桌面端**: Tauri v2
+- **状态管理**: Pinia
+
+## 项目结构
+
+```
+src/
+├── components/
+│   ├── ui/         # shadcn-vue 组件源码（不要在使用处覆盖样式）
+│   ├── app/        # 应用级组件（Toolbar / TasksPanel / OverlayChips / StatusBar / SourceManagerDialog）
+│   └── map/        # 地图相关组件（画布 / 图层 / 图源 / 样式）
+├── stores/         # Pinia 状态（source / overlay / layer / project / tool / task）
+├── bridge/         # Tauri invoke 桥接层，所有命令收口于此
+├── lib/            # 工具函数（cn / 格式化 / stack 统一图层栈 / builtin 内置专题数据 / labels 标注字段推断）
+├── types/          # 全局类型
+└── styles/         # global.css（CSS 变量 + @theme + 语义类）
+
+src-tauri/src/
+├── commands/       # Tauri 命令层（薄控制器）
+├── config.rs       # 配置持久化（图源清单 / 视口）
+├── tile.rs         # 瓦片下载管线
+├── geom.rs         # 球面量测
+├── imports.rs      # 批量导入解析
+├── tasks.rs        # 任务存储（tasks/index.json + tasks/<id>.json）
+├── project.rs      # 工程文件 / 导出
+├── state.rs        # 共享状态
+├── error.rs        # 统一错误类型
+└── lib.rs          # Builder + 命令注册
+```
+
+## 构建与测试命令
+
+```bash
+npm run dev          # 启动开发服务器
+npm run tauri dev    # 启动桌面应用（推荐）
+npm run build        # 类型检查 + 前端构建
+npm run typecheck    # vue-tsc 类型检查
+npm run clippy       # Rust 静态检查
+npm run test         # vitest（前端）+ cargo test（后端需手动）
+npm run prebuild     # typecheck + clippy
+npm run tauri build  # 正式打包（release exe + NSIS 安装包）
+```
+
+### 打包规范（正式交付）
+
+- `bundle.targets` 固定为 `["nsis"]`，产物在 `src-tauri/target/release/bundle/nsis/Maploom_<version>_x64-setup.exe`；交付时复制一份到项目根目录，避免 `target/` 被清理后丢失安装包。
+- **不要改回 `targets: "all"`**：MSI 需要 Tauri 自动下载 WiX 3.14（`github.com/wixtoolset/wix3/releases/.../wix314-binaries.zip`），本机该大文件下载不通，会卡死在 `Verifying wix package`；而 NSIS 3.13 与 `nsis-tauri-utils` 走 `github.com/tauri-apps/...` 可正常下载，且 `%LOCALAPPDATA%/tauri/NSIS` 已有缓存。
+- 安装包是 `currentUser` 模式（无需管理员），装到 `%LOCALAPPDATA%/Maploom`，带 `uninstall.exe`；安装器自动创建桌面与开始菜单快捷方式。
+- 安装版与 dev 版共用 `identifier: com.maploom.app`，因此共用 `%APPDATA%/com.maploom.app/config.json` 与瓦片缓存，重装/升级不丢图源配置和缓存。
+
+## Rust 开发规则（强制）
+
+修改 `src-tauri/` 下任何 `.rs` 文件后，**必须运行 clippy 验证**：`npm run clippy`。
+有警告就修掉，禁止用 `#[allow(clippy::xxx)]` 抑制（除非有明确理由）。
+
+## 前端开发规则（强制，沿用 talkie 标准）
+
+1. **禁止在使用处覆盖组件样式** — 改组件源码一次，到处生效
+2. **禁止使用原生 `<button>` 和 `<input>`** — 必须用 `<Button>` / `<Input>`（色板、文件选择等同样适用）
+3. **禁止在 class 中覆盖 variant** — 颜色、hover、shadow 通过 variant prop 控制
+4. **禁止手写 UI 组件** — 必须使用 shadcn-vue 提供的组件
+5. 新增 shadcn-vue 组件须先通过 CLI 安装到 `src/components/ui/`
+6. 所有 Tauri 调用经 `bridge/`，组件和 store 不直接 `invoke`
+
+## 核心设计判断
+
+- **瓦片管线**：`tile://{sourceId}/{z}/{x}/{y}` 协议拦截 → `get_tile(source_id,z,x,y)` 按 id 取模板 → 缓存优先 → 模板渲染拉源站 → 写缓存 → 失败回退旧缓存 → 空瓦片。模板 `{z}/{x}/{y}` 顺序由 URL 自身决定（ArcGIS 常为 `{z}/{y}/{x}`）。改协议签名时务必同时改 buildStyle 里的 tiles 模板与 addProtocol 的参数解析，三者不一致会导致全部图源白屏。
+- **动态图层 TTL 已随气象叠加层回滚（2026-12-25）**：阶段 20 为 GIBS 云图加过 `cache_ttl_secs` + `?v=` 刷新参数 + `read_fresh/ttl_expired`，用户实测叠加到底图效果不佳后整套移除；若将来再接需要定时刷新的动态瓦片源，按旧方案重做（Rust 按 mtime 判过期、前端每隔一个 TTL 窗口重建 source），不要把 `?v=` 参数留在协议解析里。
+- **缓存按图源 id 分目录**，切换图源不串味。
+- **底图 / 叠加层分层**：底图不透明、唯一互斥、锁栈底；叠加层是带 alpha 的透明瓦片，可多个。两者与 GeoJSON 图层共用 `projectStore.stack`（`r:` / `v:` 键，头部在上），MapCanvas 按栈顺序自下而上重建 source/layer。
+- **图源目录 = 实测可达的内置预设 + 用户自定义 URL 模板**，不内置任何密钥；坐标偏移问题（GCJ-02 等）暂不处理。
+- **新增内置预设必须同时把 `CONFIG_SCHEMA_VERSION` 加 1**：用户 `config.json` 已落盘，默认清单只在配置缺失/损坏时写入，靠 `migrate()` 在版本更低时「按 id 补齐、不覆盖自定义」才能把新预设送进已有安装。只改 `PRESETS` 而不 bump 版本，老用户看不到新图源。
+- **删除内置预设同样要 bump 版本**，并把 id 加入 `config.rs` 的 `RETIRED_PRESETS`：`migrate()` 只在版本更低时按 id 移除 `builtin` 项（用户自定义项即使同 id 也不动），否则老安装的 `config.json` 会一直留着已删图源。
+- **叠加层预设必须是带 alpha 的透明瓦片**。`google-label-zh`「中文地名标注」用 `grc.io0.co/maps/vt?lyrs=h`（Google 标准纯标注，调色板 PNG 带 `tRNS`，默认中文、字号大于 Esri 英文层，z3–z19 可达）；与 `esri-boundaries` 定位互补、并存不替换。`openrailway-global`「全球铁路网」用 OpenRailwayMap 标准层 `https://a.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png`（透明调色板 PNG，512×512 按 `tile_size: 256` 渲染，z0–z19 可达，含线路/编号/站名）；按用户要求只收全球网，国内 `tile.renchang.me` 不纳入。高德 `style=8` 虽是中文大字且含国界，但 GCJ-02 偏移，接国内图源/坐标方案时再评估。
+- **气象叠加层已于 2026-12-25 回滚**：阶段 20 曾接入三条 NASA GIBS 叠加层（`gibs-himawari-ir` 向日葵-9 红外、`gibs-viirs-truecolor` VIIRS 真彩、`gibs-imerg-precip` IMERG 降水）及动态 TTL，用户实测叠加到底图上效果不好，整套移除；三个 id 进 `config.rs` 的 `RETIRED_PRESETS_V10`，schema v10 迁移只删 `builtin` 项（同 id 的自定义项保留）。**数据源一律只用 WGS84（底图、导入数据、量测、内置文物层），不要再接高德/腾讯（GCJ-02）或百度（BD-09）**，否则会与底图全部错位；用户已明确只用国外源。
+- **叠加层预设的顶栏短标签用 `short_name`**（边界 / 道路 / 海洋 / 水系 / 中文标注 / 铁路），空则回退 `name`；新增预设时补上 `short_name`（`Preset` 结构体与 `builtin_sources()` 里同步补），`migrate()` 对老配置只补空字段、不覆盖自定义值。
+- **面板不展示 URL 模板正文**，仅保留悬停提示；图源信息靠名称与分组表达。
+- **侧栏默认收起**（`sidebarOpen` 初值 false），画布优先；展开后是上下分区：上方 `TasksPanel` 任务列表（可折叠，`localStorage: maploom.tasks.collapsed`），下方「图层 | 样式」tab。收起时画布左上角浮动「任务」「图层」两个入口，分别打开侧栏并定位对应区；进入绘制模式自动展开。顶栏分段组只放几何工具 `点 / 线 / 面`，不设「浏览」位——再点当前工具或 Esc 回 `pan`。
+- **比例尺沿用 MapLibre 原生直角样式**，不要在 `global.css` 覆盖圆角/阴影；`tauri.conf.json` 窗口默认 1200×760 且居中。
+- **底图与叠加层入口分开**：底图是状态栏唤出的 `BasemapPicker` 网格卡片浮层（恰好选一，选中态来自 `sourceStore.activeId`）；叠加层在顶栏是一排 `OverlayChips`（数据驱动自 `overlayCatalog`，短标签 `short_name || name`，激活态 `overlayStore.hasSource()`，默认展开、右侧可折叠成 `OverlayMenu`「叠加层 (n/m) ▾」），在侧栏图层面板里是「＋ 叠加层」`OverlayMenu` 下拉（可多选）。两者都不常驻侧栏，画布优先。内置专题数据入口也在图层面板标题栏（`BuiltinMenu.vue`「专题 ▾」），但它入栈的是 `v:` 矢量图层，不是 `r:` 瓦片叠加层，不要混进 `OverlayChips` / `OverlayMenu`。
+- **自定义 class 覆盖 shadcn 组件尺寸时写在 `global.css` 无层区**：Tailwind v4 的 `@layer` utility 会压过 `@layer components`，写在 components 里不生效。Button 无 `outline` variant，用 `secondary`。
+- **叠加层幂等**：同一目录项最多一层，`addFromSource` 内部先查 `hasSource`；`toggleSource` / `removeBySource` 会同时清掉 `projectStore.stack` 里的 `r:` 键。下拉菜单与图层面板的状态必须闭环。
+- **MapCanvas 的 `rebuildTimer`（底图重建）与 `syncTimer`（图层同步）必须分开**，共用定时器会互相取消，导致 `activeId` 已变而地图仍停在旧底图。`activeId` 的 watch 在 `map` 为 null 时直接返回，首次建图交给 `onMounted`。
+- **任务 = 完整工程快照**：`app_data_dir/tasks/<task-id>.json` 即 `maploom.project/2`，`tasks/index.json`（`maploom.tasks/1`）存 `last_task_id` + `TaskMeta[]` 摘要；写入走临时文件 + rename 原子替换，`list_tasks` 以磁盘文件 reconcile 索引。任务名同时写入工程文件的 `name` 字段与索引。
+- **自动保存只走一条路**：`watch(projectStore.dirty)` → `taskStore.scheduleSave()`（防抖 900ms）→ `saveCurrent()`；任何会切走当前任务的操作（切换/新建/导入/重命名/删除、窗口 blur、`visibilityState === 'hidden'`、`onCloseRequested`）都必须先 `await taskStore.flush()`。不要绕过 `taskStore` 直接清 `projectStore.dirty`；改保存逻辑时保留 `flush()` 里等待在飞 `saving` 的循环，否则并发保存可能把旧快照后写覆盖。
+- **关窗保底用 `onCloseRequested`**：`preventDefault()` 后 `await flush()` 再 `destroy()`；`core:window:allow-destroy` 不在默认权限里，已在 `capabilities/default.json` 显式加，别删。
+- **切换/新建任务后** `taskStore.applyRevision++` 通知 `MapCanvas` 应用视口（`applyViewport` + `scheduleSync`），底图重建仍只由 `sourceStore.activeId` 触发。
+- **顶栏工具按钮一律图标化、悬停用 shadcn `Tooltip` 显字**（不用原生 `title`）：点/线/面用 `CircleDot / Spline / Pentagon`（提示「画点/画线/画面」），量测用 `Ruler`（测面积模式下换 `AreaChart`）——主按钮单击直接进入/退出测距，右侧独立小 ▾ 下拉再选「测距 / 测面积」（当前项带对勾），不再点开菜单才能用；叠加层 chips 按图源 id 映射 lucide 图标（边界 `Map`、道路 `Route`、海洋 `Waves`、水系 `Droplets`、中文标注 `Languages`、铁路 `TrainFront`，自定义叠加层回退 `Layers`）。**新增内置叠加层预设时记得在 `OverlayChips.vue` 的 `overlayIcons` 里补映射**，否则会显示通用 `Layers`。图标按钮尺寸在 `global.css` 无层区用 `.segmented-item`（30×28）/ `.measure-btn`（32×32）/ `.overlay-chip`（28×28）覆盖；`TooltipProvider` 已在 `App.vue` 根部包好。
+- **应用图标源文件是 `src-tauri/icons/icon-source.png`（1024×1024，另有同款 `icon.svg`）**：换图标时替换源图（或改 `make_icon.py` 后跑 `python src-tauri/icons/make_icon.py` 重新生成源图，需要 PIL + numpy），再执行 `npx tauri icon src-tauri/icons/icon-source.png` 重生成全套（ico/icns/png/Square*/android/ios）；exe 内嵌图标随 release 构建更新，改完图标必须重新 `npm run tauri build` 并覆盖安装才生效。注意：`build.rs` 已显式声明 `icons/icon.ico` 等图标的 `cargo:rerun-if-changed`——tauri-build 默认只监听 `tauri.conf.json` / `capabilities`，不补这一句的话只换 `icon.ico` 不会重编 `resource.lib`，exe 会继续嵌旧图标（且 Windows 标题栏/任务栏图标也取自 exe 图标资源）；若换图标后仍见旧图标，先清 `%LOCALAPPDATA%\Microsoft\Windows\Explorer\iconcache_*.db` 或用 `SHChangeNotify(SHCNE_ASSOCCHANGED)` + `ie4uinit.exe -show` 刷新资源管理器图标缓存。
+- **数据以导入为主，另有内置专题数据层**：专题数据打包在 `src/data/builtin/*.geojson`（经 `scripts/build_builtin_heritage.py` 由 OSM Overpass 生成），由 `src/lib/builtin.ts` 的 `BUILTIN_DATASETS` 注册，入口在图层面板标题栏的 `BuiltinMenu.vue`（「专题 ▾」）。添加后就是带 `builtinId` / `attribution` 的普通 `MapLayer`（`v:` 栈键），与导入图层同栈、可调样式。**名称标注固定显示**：`MapCanvas.syncLayers` 对带 `builtinId` 的图层始终追加 `${base}-label` symbol 层（标签字段由 `src/lib/labels.ts` 的 `pickLabelProperty` 推断：`name / NAME / 名称 / title …` 优先，否则取高覆盖字符串字段），样式写死（`#292524` 文字 + 白色描边、随缩放 10.5→13.5px、点层四向 radial offset 避让、线沿走向/面放质心、碰撞自动隐藏重叠），**不要加用户可调的标注开关或样式项**（用户明确要求固定）；普通导入层仍看 `LayerStyle.showLabels`（默认 false）。中文由 MapLibre `localIdeographFontFamily` 本地绘制，不需要在线 glyph（`buildStyle` 里虽有 demotiles glyphs，失败时会自动回退本地绘制）。**任务/工程文件对内置层只写引用**：`taskStore.buildProjectPayload` 经 `stripBuiltinLayer` 把 `collection.features` 清空，打开任务时 `hydrateBuiltinLayers` 按 `builtinId` 回填（未知 id 保留图层并 warn）；因此内置层不得直接 append 用户要素——`layerStore.appendFeature` 遇到活动层带 `builtinId` 会自动新建「绘制图层」。新增内置数据集时：放数据文件 → 在 `builtin.ts` 的 `RAW` 与 `BUILTIN_DATASETS` 注册（`featureCount` 写实际数量，`builtin.spec.ts` 会校验）→ 需要重新打包；数据须有清晰开放许可并在 `attribution` 署名（当前「全国重点文物保护单位」为 OSM 已收录的 562 处，ODbL，非全量 5058 处）。修改任务保存/图层恢复逻辑时保留「内置层只存引用」这一不变量。
+- **实时天气读数也已回滚（2026-12-25）**：阶段 20 的状态栏 Open-Meteo 天气（`get_weather` 命令、`commands/weather.rs`、`bridge/weather.ts`、`lib/weather.ts`、`StatusBar.vue` 的 `.weather-pill`、`WeatherNow` 类型、`weather.spec.ts`）已随云图一并移除——用户要求「清理干净」。天气属于「按需再议」：若要重新加回，先确认展示位置（状态栏已恢复为「叠加 n ｜ 底图 …」两段）；若标注数据来源须写 `Open-Meteo (CC BY 4.0)`；仍坚持只用 WGS84、免 key 的国外源。
+- **工程文件 `.maploom.json` 内嵌要素、样式、视口**（内置专题层同样只存引用）。
+- **量测用球面算法**，不用平面近似，并正确处理跨日界线经度归一化。前端实时计算在 `src/lib/measure.ts`（`computeMeasure`：分段/橡皮筋/总长/面积/周长/质心），必须与 `src-tauri/src/geom.rs` 的 Haversine 与经度带面积公式保持一致；改公式两边一起改并跑 `measure.spec.ts`。量测 label/徽标用 MapLibre DOM Marker（不依赖 glyphs），几何画在 `__measure` source 的 fill/casing/line/rubber/point 五层。
+- **量测交互约定**：`toolStore.draft` 存点、`measureFinished` 标记完成（完成后保留在画布上，`Esc` 清除退出，`清除` 仅清结果留在当前模式，单击空白直接开始下一次）；拖拽节点需过 4px 移动阈值才算拖动（未移动点击面积起点 = 闭合）；`Backspace/Delete/右键/Ctrl+Z` 撤销上一点（完成后不撤）；双击完成用 320ms + 6px 去重防止二次 click 多加点；绘制/量测期间禁用 `doubleClickZoom`；输入框（任务重命名等）内的键盘事件不抢。进入量测模式不自动展开侧栏（`App.vue` 的 mode watch 跳过 `tool.isMeasure`）。
+- **MapCanvas 的图层同步 / 草稿 / 量测同步不要用 `map.isStyleLoaded()` 当门**：MapLibre 在瓦片或 source 加载中也会让它返回 false，会静默跳过同步（曾导致新增图层不显示、完成后总长徽标不刷新）。统一用 map `load` 后置位的 `mapLoaded` 布尔值判断；`rebuildMap()` 开头重置为 false。

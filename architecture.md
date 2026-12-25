@@ -1,0 +1,216 @@
+# Maploom — 架构地图
+
+## 概览
+
+Maploom 是桌面端地图制图工具：以在线栅格瓦片为底图，批量导入矢量数据，绘制历史地图 / 行政区划地图，并保存为工程文件、导出成果。基于 Tauri v2（Rust 后端 + Vue 3 前端）。
+
+与老项目 mapitdown 的关系：**仅借鉴下载管线与球面量测的设计逻辑，代码全部重写**；老项目的内置数据源（NE / CHGIS / 地中海）与原生 JS 前端均不沿用。前端工程标准参照 talkie。
+
+## 前端架构
+
+```
+src/
+├── main.ts                  ← 入口：Vue app + Pinia + 全局错误捕获
+├── App.vue                  ← 根组件：Toolbar + 上下分区侧栏（任务列表 + 图层/样式 tab）+ 画布 + StatusBar + 浮层
+├── components/
+│   ├── app/
+│   │   ├── Toolbar.vue      ← 顶栏：任务标题 / 图标化分段绘制模式 / 图标化量测下拉 / 叠加层图标 chips / 文件菜单
+│   │   ├── TasksPanel.vue   ← 侧栏顶部：任务列表、新建、内联重命名、删除确认、脏标记
+│   │   ├── OverlayChips.vue ← 顶栏叠加层图标开关（chips，悬停 Tooltip 显字，可折叠成 OverlayMenu）
+│   │   ├── StatusBar.vue    ← 底栏：工具 / 坐标 / 缩放与上限 / 叠加计数 / 底图选择器入口
+│   │   └── SourceManagerDialog.vue ← 自定义图源 / 缓存统计 / 清空缓存
+│   ├── map/
+│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、绘制与量测渲染/交互、测量卡
+│   │   ├── LayersPanel.vue  ← 统一图层栈：瓦片叠加层 + 数据图层混合排序
+│   │   ├── OverlayMenu.vue  ← 图层面板内的叠加层预设入口（入栈即 `r:` 行）
+│   │   ├── BuiltinMenu.vue  ← 图层面板内的内置专题数据入口（入栈即 `v:` 矢量图层）
+│   │   ├── BasemapPicker.vue ← 状态栏唤出的网格卡片浮层（单选底图）
+│   │   └── StylePanel.vue   ← 活动图层样式：颜色 / 不透明度 / 线宽
+│   ├── ui/                  ← shadcn-vue 组件源码
+│   └── (无 Toolstrip / SourcesPanel，图标条与图源面板已移除)
+├── stores/
+│   ├── sourceStore.ts       ← 图源目录（底图 + 叠加层）、当前底图、缓存统计
+│   ├── overlayStore.ts      ← 已实例化的透明瓦片叠加层
+│   ├── layerStore.ts        ← 图层集合、批量导入、内置专题层、样式、绘制追加、revision 标记
+│   ├── projectStore.ts      ← 工程名 / 路径 / 视口 / 脏标记 / 统一图层栈
+│   ├── taskStore.ts         ← 任务列表 / 当前任务 / 自动保存（防抖）/ flush / 新建 / 导入 / 重命名 / 删除
+│   └── toolStore.ts         ← 工具模式、暗黑/专注模式、光标、量测文案、草稿坐标
+├── bridge/                  ← Tauri invoke 收口层
+│   ├── tiles.ts             ← 图源与瓦片命令
+│   ├── geom.ts              ← 量测命令
+│   ├── imports.ts           ← 批量导入命令
+│   ├── project.ts           ← 工程 / 导出命令
+│   ├── tasks.ts             ← 任务命令
+│   └── log.ts               ← 前端日志转发
+├── lib/utils.ts             ← cn() + 距离/面积/字节/坐标格式化
+├── lib/stack.ts             ← 统一图层栈纯函数（r:/v: 键、排序、reconcile）
+├── lib/builtin.ts           ← 内置专题数据集注册、bbox、strip/hydrate（任务只存引用）
+├── lib/labels.ts            ← 标注字段推断 pickLabelProperty（feature 属性 → 名称字段，找不到返回 null）
+├── data/builtin/            ← 内置专题 GeoJSON（heritage-cn-national.geojson：OSM 国保 562 点）
+├── types/index.ts           ← 全局类型与默认样式/调色板
+└── styles/global.css        ← Tailwind v4 @theme inline + 亮暗双主题 + 语义类
+```
+
+## 后端架构（Rust）
+
+```
+src-tauri/src/
+├── main.rs                  ← 入口
+├── lib.rs                   ← Builder、日志插件、AppState 初始化、命令注册
+├── state.rs                 ← 共享状态：配置 Mutex、data_dir、瓦片管线
+├── error.rs                 ← AppError 统一错误 + Serialize（供 Tauri 命令返回）
+├── commands/                ← 薄控制器
+│   ├── tiles.rs             ← 图源 CRUD / 视口 / get_tile / 缓存统计与清空
+│   ├── geom.rs              ← 量测命令
+│   ├── imports.rs           ← 批量导入 / 文本解析 / bbox 过滤
+│   ├── project.rs           ← 工程读写 / 导出 / 日志转发
+│   ├── tasks.rs             ← 任务命令：list / load / save / create / rename / delete / set_last
+├── config.rs                ← 图源清单与视口持久化；缓存路径按图源分目录
+├── tile.rs                  ← 瓦片下载管线（核心）
+├── geom.rs                  ← 球面量测算法
+├── imports.rs               ← 批量导入解析（GeoJSON / CSV）
+├── tasks.rs                 ← 任务存储（tasks/index.json + tasks/<id>.json、原子写、reconcile）
+└── project.rs               ← 工程文件 schema（含 validate_project）与 PNG/GeoJSON 导出
+```
+
+## 关键链路
+
+### 瓦片下载
+
+```
+MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
+  → addProtocol('tile') 拦截，解析 sourceId + z/x/y
+  → bridge/tiles.getTile(sourceId,z,x,y) → invoke('get_tile')
+  → commands/tiles::get_tile 按 source_id 从目录取模板
+  → tile::TilePipeline::fetch
+      ① 查 cache/tiles/{source_id}/{z}/{x}/{y}.tile → 命中（非空文件）直接返回
+      ② 同瓦片并发去重（避免缩放时打爆源站）
+      ③ render_template 替换 {z}/{x}/{y} → reqwest 拉源站（12s 超时）
+      ④ 成功后原子写缓存
+      ⑤ 源站失败 → 回退旧缓存
+      ⑥ 彻底失败 → 空 Vec（前端按空瓦片抛错）
+  → 返回字节 → Uint8Array → { data: ArrayBuffer } 交给 MapLibre
+```
+
+**图源 id 必须写在协议 URL 里**：后端不再读「当前激活图源」，否则一个协议只能服务一个源，底图与叠加层无法并存。缓存路径早已按图源 id 分目录，所以下载管线本体一行不用动。
+
+模板占位符顺序由 URL 自身决定：ArcGIS 常用 `{z}/{y}/{x}`，标准 XYZ 用 `{z}/{x}/{y}`，Google / Yandex 的 `&x={x}&y={y}&z={z}` 查询式同样直接可用，无需额外枚举。
+
+## 底图与叠加层分层模型
+
+底图和图层是两类东西，判据是**瓦片有没有 alpha 通道**（实测解像素，不靠服务名猜）：
+
+| 角色 | 数量 | 瓦片 | 行为 |
+|---|---|---|---|
+| 底图 basemap | 唯一、互斥 | JPEG / 不透明 PNG | 锁在栈底，切换时上层全部保留 |
+| 叠加层 overlay | 可多个 | PNG RGBA，约 90%+ 透明像素 | 进统一图层栈，可调显隐 / 透明度 / 顺序 |
+
+内置 17 个预设（配置 schema v10）：11 个底图（地形 / 影像 / 街道 / 专题，按 `category` 分组，含「全球地形」maps-for-free relief）＋ 6 个叠加层（地名与边界、中文地名标注、道路网、海洋注记、水系参考、全球铁路网 OpenRailwayMap）。只有实测可达的源进预设；不达的（OSM 官方、CARTO、Google 直连等）不纳入。叠加层预设带 `short_name` 作顶栏 chip 短标签。按用户要求精简后不再提供「素底」类底图。阶段 20 加过的 3 条 NASA GIBS 气象叠加层因叠加到底图观感不佳已整套回滚（schema v10 移除）。
+
+### 底图 / 叠加层的入口语义
+
+按「自媒体视频制图」场景重排后，两者不再共用面板：
+
+| 对象 | 入口 | 交互 | 状态来源 |
+|---|---|---|---|
+| 底图 | 状态栏「底图 …」徽标 → `BasemapPicker` 网格卡片浮层 | 恰好选一，实色边框 + 角标高亮，点选即切换并收起 | `sourceStore.activeId` |
+| 叠加层 | 顶栏 `OverlayChips` 一排快捷开关（默认展开，可折叠为 `OverlayMenu`「叠加层 (n/m) ▾」）；侧栏「图层」面板标题栏 `OverlayMenu` 下拉 | 点 chip 即切换单个叠加层；下拉可勾多个，`@select` 里 `preventDefault` 保持菜单打开 | `overlayStore.hasSource(sourceId)` |
+
+底图卡片缩略图由 `src/lib/thumbnail.ts` 取 z2 的 8 张真实瓦片拼成，走现有 `get_tile` 缓存，不新增数据源、不给 `TileSource` 加字段、不需要 schema 迁移；加载失败降级为分类图标占位。叠加层点一下就作为 `r:` 行进统一栈，与数据图层同面板排序/显隐/透明度/删除，闭环不跨面板。同一目录项最多一层（`addFromSource` 幂等）；切换底图时上层全部保留。
+
+**统一图层栈** `projectStore.stack`：`r:<overlayId>` 与 `v:<layerId>` 混排，数组头部 = 渲染最上。MapCanvas 按 `bottomUp(stack)` 自下而上重建 MapLibre 的 source/layer：`r:` 建 `tile://<目录源id>/...` 的 raster source，`v:` 建 geojson source + fill/line/circle 层。这样「地名注记压在省界色块上」和「压在下面」都能做。
+
+工程文件 v2（`maploom.project/2`）存 `basemap_id` + `overlays` + `stack`，组合随保存打开；后端 `project.rs` 对 v1（只有 `source_id` + `layers`）自动升级。配置 v10 通过 `schema_version` 按 id 补齐内置预设（v8 补 `openrailway-global`）、按版本移除淘汰的内置项（`RETIRED_PRESETS` 于 v6 起；`RETIRED_PRESETS_V10` 于 v10 起移除三条 GIBS 气象叠加层，只删 builtin），并把 `normalize()` 后的有效底图回写落盘；用户自定义项一律不覆盖。
+
+### 气象功能（阶段 20，2026-12-25 已整套回滚）
+
+- **气象叠加层已回滚**：阶段 20 曾接入三条 NASA GIBS 气象图层（向日葵-9 红外、VIIRS 真彩、IMERG 降水）与配套动态缓存 TTL（`cache_ttl_secs`、`?v=floor(now/ttl)`、Rust `read_fresh/ttl_expired`、前端 15s 签名轮询）。用户实测叠加到底图效果不好，先回滚叠加层与 TTL（schema v10 移除三条预设）。
+- **实时天气读数也已移除**：状态栏 Open-Meteo 天气（`get_weather` / `commands/weather.rs` / `bridge/weather.ts` / `lib/weather.ts` / `WeatherNow` / `.weather-pill` 样式 / `weather.spec.ts`）按用户「清理干净」要求一并删除；`reqwest` 仍被 `tile.rs` 使用，`/v1/forecast` 等外部调用不再存在。状态栏恢复为「… ｜ 叠加 n ｜ 底图 …」。
+
+### 任务与自动保存
+
+一个任务就是一份自包含的工程快照，用户断续制图时在左侧任务列表里切换继续。
+
+```
+config.json（schema v10，图源目录 / 视口）
+data_dir/tasks/
+├── index.json                  ← maploom.tasks/1：last_task_id + TaskMeta[]（id,name,时间,basemap_id,layer_count,feature_count）
+└── <task-id>.json              ← maploom.project/2 工程文件（视口、底图、叠加层、栈、数据图层与样式）
+```
+
+```
+启动 → taskStore.init() → tasks.list(磁盘为准 reconcile)
+  → 有 last_task_id 则 tasks.load，否则 create 一个「未命名地图」
+  → 工程 payload 回填 source/overlay/layer/project stores → applyRevision++ → MapCanvas 应用视口
+编辑 → projectStore.dirty = true → watch → scheduleSave() 防抖 900ms → saveCurrent()
+  → tasks.save(id, 当前 payload) → projectStore.dirty = false（保存期间又脏则再存一轮）
+切换/新建/导入/重命名/删除 / blur / 页面隐藏 / onCloseRequested
+  → await taskStore.flush()：取消防抖定时器、等在飞 saving、仍脏立即存
+  → 切换成功后 applyRevision++ → MapCanvas applyViewport + scheduleSync
+```
+
+- 写入临时文件再 `rename`，避免半截 JSON；`list_tasks` 以磁盘文件（含任务名/图层数）为准校正索引，手删文件不会让列表漂移。
+- 删除当前任务：切到 `updated_at` 最近的其他任务；没有则新建空白任务。删除非当前任务不影响正在编辑的内容。
+- 顶栏文件菜单的「导入工程文件」= 读 `.maploom.json` 后作为新任务落库，不再覆盖当前任务；「另存工程副本」仍可导出单文件。
+
+### 批量导入
+
+```
+前端多选文件 → bridge/imports.importFiles(paths)
+  → invoke('import_files') → imports::import_batch
+  → 逐文件：读文本 → 按扩展名分派 GeoJSON / CSV
+  → 规范成 FeatureCollection（补 id / properties）
+  → summarize：几何类型、要素数、bbox（递归遍历嵌套坐标）
+  → 返回 ImportResult[]（单文件失败不影响其余）
+  → layerStore 逐个建图层 → revision++ → MapCanvas 同步 addSource/addLayer
+```
+
+### 绘制与量测
+
+```
+顶栏量测主按钮单击 = 测距（右侧 ▾ 选测面积），或点/线/面分段
+  → MapCanvas 的 click 收集草稿坐标（双击/回车完成、Backspace/右键撤销、Esc 取消）
+  → 普通绘制：draft GeoJSON 预览 → finishDraft → layerStore.appendFeature（或 geomBridge 算长度/面积写入顶部提示）
+  → 量测：computeMeasure()（lib/measure.ts，与 geom.rs 公式一致）实时算分段/总长/面积/周长/质心
+       → 几何写 __measure source（fill / casing / line / rubber / point 五层）
+       → 分段/总长/面积/光标提示用 DOM Marker
+       → 底部测量卡：进行中「撤销/完成/×」；完成后保留结果「复制/清除」，可拖动节点微调
+  → 切换/完成/清除时 syncDraft() 重绘（以 mapLoaded 为门，不用 isStyleLoaded）
+```
+
+`measureFinished`、`draft` 在 `toolStore`；量测不写入工程，不触发任务保存。
+
+### 内置专题数据层
+
+```
+图层面板标题栏「专题 ▾」BuiltinMenu
+  → 点选数据集 → layerStore.addBuiltin(meta)（幂等：已有同 builtinId 层则选中）
+  → loadBuiltin(id) 解析打包的 GeoJSON（import raw from '*.geojson?raw'，会话内缓存）
+  → addLayer({ builtinId, attribution, color, collection, kinds:['Point'], bbox }) → 压入统一栈顶
+  → 自动保存：taskStore.buildProjectPayload → stripBuiltinLayer 清空该层 features（只留引用+样式）
+  → 下次打开任务：hydrateBuiltinLayers 按 builtinId 从打包数据回填 collection / bbox / attribution
+  → 内置层激活时绘制：appendFeature 检测到 builtinId → 自动新建「绘制图层」并置顶
+```
+
+数据由 `scripts/build_builtin_heritage.py` 从 Overpass（OSM，ODbL）生成：筛选中国范围内 `protection_title` 含全国重点或 `ref:heritage:CN` 合规的点，输出名称/英文名/类别/批次/年份/编号/世界遗产标记/wikidata/osm/source。当前为部分覆盖（562 / 5058），数据集可替换。
+
+名称标注（固定样式，无用户开关）：`MapCanvas.syncLayers` 在每类几何层后追加 `usr-<layerId>-<kind>-label` symbol 层（`labelLayerSpec`），字段由 `pickLabelProperty` 推断（`name` 等常见字段优先，否则高覆盖字符串字段）。点层用 `text-variable-anchor` + `text-radial-offset: 0.75` 绕开圆点，线层 `symbol-placement: line`，面层置于质心；`text-size` 随 zoom 10.5→13.5，`#292524` 字 + 白色 halo，`text-allow-overlap: false` 由 MapLibre 做碰撞避让。带 `builtinId` 的图层始终显示标注，普通导入层仅在 `LayerStyle.showLabels` 为 true 时显示（默认 false）。中文由 `localIdeographFontFamily` 本地字形绘制，离线也能显示。
+
+## 关键设计判断
+
+1. **图源目录 = 内置预设 + 用户自定义 URL 模板**，不内置任何密钥；预设只收实测可达的源，按 `kind`/`category` 分组；坐标偏移（GCJ-02 等）暂不处理，后期接入国内图源时再解决。
+2. **缓存按图源 id 分目录**，切换图源不串味（老项目缓存路径不含图源，是已知缺陷）。
+3. **量测用球面算法**：Haversine 距离、经度带积分算多边形面积、球带面积算 bbox；经度差归一化到 [-180,180] 支持跨日界线。
+4. **工程文件自包含**：`.maploom.json` 内含视口、底图 id、叠加层组合、统一栈顺序、图层数据与样式，不依赖外部数据目录；唯一例外是内置专题层——文件里只存 `builtinId` 引用与样式，要素由应用内打包数据回填（保持任务文件轻量、数据可随应用升级）。
+5. **bridge 收口** 所有 invoke，组件与 store 不直接调用 Tauri API。
+6. **CSP** 允许 `https:` 连接与 `blob:` worker，保证 MapLibre 与瓦片链路可用。
+7. **任务自动保存**：编辑后 900ms 防抖落盘 `tasks/<id>.json`；切任务、关窗、失焦前必须 `flush()`（`onCloseRequested` 里先 flush 再 `destroy()`，capability 需显式 `core:window:allow-destroy`）。任务列表以磁盘文件为准 reconcile 索引。
+
+## 目录与数据约定
+
+- 配置：`app_data_dir/config.json`
+- 瓦片缓存：`app_data_dir/cache/tiles/{source_id}/{z}/{x}/{y}.tile`
+- 任务索引：`app_data_dir/tasks/index.json`（`maploom.tasks/1`）
+- 任务数据：`app_data_dir/tasks/<task-id>.json`（`maploom.project/2`）
+- 工程文件：用户自选路径，扩展名 `.maploom.json`
+- 内置专题数据：`src/data/builtin/*.geojson`（随前端打包；由 `scripts/build_builtin_heritage.py` 生成，OSM ODbL 需署名）

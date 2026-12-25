@@ -1,0 +1,528 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-btn-primary: var(--btn-primary);
+  --color-btn-primary-foreground: var(--btn-primary-foreground);
+  --color-btn-primary-hover: var(--btn-primary-hover);
+  --color-btn-danger: var(--btn-danger);
+  --color-btn-danger-foreground: var(--btn-danger-foreground);
+  --color-btn-danger-hover: var(--btn-danger-hover);
+  --color-btn-ghost-foreground: var(--btn-ghost-foreground);
+  --color-hover: var(--hover);
+  --color-hover-strong: var(--hover-strong);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --radius: 0.5rem;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html,
+  body,
+  #app {
+    @apply h-full w-full;
+  }
+  body {
+    @apply bg-background text-foreground overflow-hidden;
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 14px;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply flex flex-col bg-card text-card-foreground border border-border rounded-lg overflow-hidden;
+  }
+  .panel-header {
+    @apply flex h-10 shrink-0 items-center justify-between border-b px-3 text-sm font-medium;
+  }
+  .panel-section {
+    @apply flex flex-col gap-1.5 p-3 border-b border-border last:border-b-0;
+  }
+  .panel-label {
+    @apply text-xs text-muted-foreground;
+  }
+  .sidebar-item {
+    @apply flex h-8 cursor-pointer items-center justify-between rounded-md px-2 text-sm transition-colors hover:bg-hover;
+  }
+  .sidebar-item-active {
+    @apply bg-accent text-accent-foreground font-medium;
+    box-shadow: inset 2px 0 0 var(--primary);
+  }
+  /* 图源面板：可折叠分区标题吸顶，折叠时箭头转向 */
+  .panel-section-header {
+    @apply sticky top-0 z-30 flex h-9 w-full items-center justify-between gap-2 border-b border-border bg-card px-2 text-left text-xs font-semibold transition-colors hover:bg-hover;
+  }
+  .panel-section-chevron {
+    @apply size-3.5 shrink-0 text-muted-foreground transition-transform;
+  }
+  .panel-section-header[data-state="closed"] .panel-section-chevron {
+    transform: rotate(-90deg);
+  }
+  /* 分类小标题跟随吸顶，停在分区标题下方（h-9 = 36px） */
+  .panel-category-label {
+    @apply sticky top-9 z-20 bg-card px-2 py-1 text-[11px] font-medium tracking-wide text-muted-foreground;
+  }
+  .zoom-limit {
+    @apply shrink-0 rounded px-1 text-[10px] tabular-nums text-muted-foreground;
+    opacity: 0.7;
+  }
+  .tool-btn {
+    @apply flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground;
+  }
+  .tool-btn-active {
+    @apply bg-accent text-accent-foreground;
+  }
+}
+
+:root {
+  --background: hsl(0 0% 100%);
+  --foreground: hsl(0 0% 10%);
+  --card: hsl(0 0% 100%);
+  --card-foreground: hsl(0 0% 10%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(0 0% 10%);
+  --primary: hsl(0 0% 10%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(0 0% 90%);
+  --secondary-foreground: hsl(0 0% 10%);
+  --muted: hsl(0 0% 96%);
+  --muted-foreground: hsl(0 0% 40%);
+  --accent: hsl(0 0% 92%);
+  --accent-foreground: hsl(0 0% 10%);
+  --destructive: hsl(0 70% 40%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --border: hsl(0 0% 90%);
+  --input: hsl(0 0% 90%);
+  --ring: hsl(0 0% 70%);
+  --btn-primary: hsl(0 0% 25%);
+  --btn-primary-foreground: hsl(0 0% 100%);
+  --btn-primary-hover: hsl(0 0% 38%);
+  --btn-danger: hsl(0 0% 94%);
+  --btn-danger-foreground: hsl(0 70% 40%);
+  --btn-danger-hover: hsl(0 70% 92%);
+  --btn-ghost-foreground: hsl(0 0% 42%);
+  --hover: hsl(0 0% 93%);
+  --hover-strong: hsl(0 0% 86%);
+  --success: hsl(142 50% 30%);
+  --success-foreground: hsl(0 0% 100%);
+  --font-sans: "Inter", "PingFang SC", "Microsoft YaHei";
+}
+
+.dark {
+  --background: hsl(0 0% 10%);
+  --foreground: hsl(0 0% 90%);
+  --card: hsl(0 0% 12%);
+  --card-foreground: hsl(0 0% 90%);
+  --popover: hsl(0 0% 12%);
+  --popover-foreground: hsl(0 0% 90%);
+  --primary: hsl(0 0% 90%);
+  --primary-foreground: hsl(0 0% 10%);
+  --secondary: hsl(0 0% 20%);
+  --secondary-foreground: hsl(0 0% 90%);
+  --muted: hsl(0 0% 16%);
+  --muted-foreground: hsl(0 0% 70%);
+  --accent: hsl(0 0% 22%);
+  --accent-foreground: hsl(0 0% 90%);
+  --destructive: hsl(0 70% 30%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --border: hsl(0 0% 22%);
+  --input: hsl(0 0% 22%);
+  --ring: hsl(0 0% 50%);
+  --btn-primary: hsl(0 0% 78%);
+  --btn-primary-foreground: hsl(0 0% 10%);
+  --btn-primary-hover: hsl(0 0% 65%);
+  --btn-danger: hsl(0 0% 22%);
+  --btn-danger-foreground: hsl(0 70% 70%);
+  --btn-danger-hover: hsl(0 70% 30%);
+  --btn-ghost-foreground: hsl(0 0% 62%);
+  --hover: hsl(0 0% 20%);
+  --hover-strong: hsl(0 0% 28%);
+  --success: hsl(142 50% 35%);
+  --success-foreground: hsl(0 0% 100%);
+}
+
+.maplibregl-canvas {
+  outline: none;
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px;
+}
+/* 比例尺沿用 MapLibre 原生样式（直角、深色下边框），不做圆角/阴影覆盖 */
+
+/* 无层样式优先于 Tailwind 的 layered utility，用于覆盖 Button 自带尺寸 */
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 0.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--muted);
+}
+.segmented-item {
+  width: 30px;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.segmented-item-active,
+.segmented-item-active:hover {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.measure-btn {
+  width: 32px;
+  height: 32px;
+  gap: 0;
+  padding: 0;
+}
+.measure-btn-active,
+.measure-btn-active:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.status-basemap-btn {
+  height: 22px;
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--card-foreground);
+}
+
+/* 侧栏自带 tab，取代原来的纵向图标条 */
+.panel-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 6px;
+  border-bottom: 0.5px solid var(--border);
+  background: var(--card);
+}
+.panel-tab {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.panel-tab-active,
+.panel-tab-active:hover {
+  border-radius: 4px 4px 0 0;
+  background: transparent;
+  color: var(--foreground);
+  font-weight: 500;
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+/* 画布上的角落入口（绘制提示沿用 MapCanvas 自带的那一条，避免重复） */
+.canvas-corner-btn {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  height: 30px;
+  gap: 6px;
+  padding: 0 10px;
+  background: var(--card);
+  font-size: 12px;
+}
+
+/* 图层面板里的叠加层入口 */
+.overlay-add-btn {
+  height: 28px;
+  gap: 4px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.overlay-thumb {
+  flex: none;
+  width: 28px;
+  height: 20px;
+  overflow: hidden;
+  border: 0.5px solid var(--border);
+  border-radius: 3px;
+  background-color: var(--secondary);
+  background-image:
+    linear-gradient(45deg, var(--border) 25%, transparent 25%, transparent 75%, var(--border) 75%),
+    linear-gradient(45deg, var(--border) 25%, transparent 25%, transparent 75%, var(--border) 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 4px 4px;
+}
+
+/* 底图网格卡片 */
+.basemap-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  height: auto;
+  min-height: 0;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--card-foreground);
+  text-align: left;
+  white-space: normal;
+}
+.basemap-card:hover {
+  background: var(--hover);
+}
+.basemap-card-active,
+.basemap-card-active:hover {
+  padding: 4px;
+  border: 2px solid var(--primary);
+  background: var(--card);
+}
+.basemap-thumb {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--secondary);
+}
+.basemap-check {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* 侧栏任务区（上下分区：任务列表在上，图层/样式 tab 在下） */
+.task-section-title {
+  height: 26px;
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.task-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.task-item:hover {
+  background: var(--hover);
+}
+.task-item-active,
+.task-item-active:hover {
+  background: var(--accent);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+.task-item-name {
+  color: var(--muted-foreground);
+}
+.task-item-active .task-item-name {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.task-dirty-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d97706;
+}
+.task-more-btn {
+  height: 22px;
+  width: 22px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.task-item:hover .task-more-btn,
+.task-item-active .task-more-btn {
+  opacity: 1;
+}
+.task-inline-input {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.task-title-btn {
+  height: 30px;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.task-title-btn:hover {
+  color: var(--foreground);
+}
+
+/* 画布左上角入口按钮组（默认收起侧栏时显示「任务」「图层」） */
+.canvas-corner-group {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.canvas-corner-group .canvas-corner-btn {
+  position: static;
+}
+
+/* 顶栏参考图层快捷开关（chips） */
+.topbar-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+}
+.overlay-switches-wrap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.overlay-switches {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+.overlay-chip {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0.5px solid transparent;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.overlay-chip:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+.overlay-chip-active,
+.overlay-chip-active:hover {
+  border-color: var(--border);
+  background: var(--accent);
+  color: var(--foreground);
+  font-weight: 500;
+}
+.overlay-fold-btn {
+  height: 26px;
+  width: 24px;
+  color: var(--muted-foreground);
+}
+
+/* 测距 / 测面积 */
+.measure-cursor canvas {
+  cursor: crosshair;
+}
+.measure-caret {
+  width: 20px;
+  height: 32px;
+  padding: 0;
+  color: var(--muted-foreground);
+}
+.measure-caret:hover {
+  color: var(--foreground);
+}
+.measure-card {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 10;
+  transform: translateX(-50%);
+  width: max-content;
+  min-width: 320px;
+  max-width: min(600px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  color: var(--card-foreground);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  backdrop-filter: blur(8px);
+}
+.measure-pill {
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.95);
+  color: #1f2937;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.measure-pill-seg {
+  color: #334155;
+  font-weight: 500;
+}
+.measure-pill-cursor {
+  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(17, 24, 39, 0.9);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.measure-pill-cursor::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #fb923c;
+}
+.measure-pill-total,
+.measure-pill-area {
+  padding: 3px 9px;
+  border-color: rgba(255, 255, 255, 0.55);
+  background: #f97316;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  font-weight: 700;
+  font-size: 11.5px;
+}

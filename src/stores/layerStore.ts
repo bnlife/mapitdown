@@ -1,0 +1,222 @@
+import { defineStore } from 'pinia'
+import { importsBridge } from '@/bridge/imports'
+import { log } from '@/bridge/log'
+import { vectorKey } from '@/lib/stack'
+import { useProjectStore } from './projectStore'
+import { collectionBbox, loadBuiltin, type BuiltinDataset } from '@/lib/builtin'
+import type { FeatureCollection, GeometryKind, LayerStyle, MapLayer } from '@/types'
+import { COLOR_PALETTE, DEFAULT_STYLE } from '@/types'
+
+let seq = 0
+function nextId(): string {
+  return `layer-${Date.now()}-${seq++}`
+}
+
+function defaultStyles(kinds: GeometryKind[], firstColor?: string): Record<string, LayerStyle> {
+  const out: Record<string, LayerStyle> = {}
+  kinds.forEach((k, i) => {
+    const isArea = k === 'Polygon' || k === 'MultiPolygon'
+    out[k] = {
+      ...DEFAULT_STYLE,
+      color: i === 0 && firstColor ? firstColor : COLOR_PALETTE[i % COLOR_PALETTE.length],
+      opacity: isArea ? 0.4 : 0.9,
+    }
+  })
+  return out
+}
+
+interface State {
+  layers: MapLayer[]
+  activeId: string
+  importing: boolean
+  /** 递增标记：地图画布监听此值以重建 source/layer */
+  revision: number
+}
+
+export const useLayerStore = defineStore('layer', {
+  state: (): State => ({
+    layers: [],
+    activeId: '',
+    importing: false,
+    revision: 0,
+  }),
+
+  getters: {
+    active(state): MapLayer | undefined {
+      return state.layers.find((l) => l.id === state.activeId)
+    },
+    visibleLayers(state): MapLayer[] {
+      return state.layers.filter((l) => l.visible)
+    },
+    totalFeatures(state): number {
+      return state.layers.reduce((n, l) => n + l.collection.features.length, 0)
+    },
+    /** 指定内置数据集是否已添加为图层。 */
+    hasBuiltin: (state) => (builtinId: string): boolean =>
+      state.layers.some((l) => l.builtinId === builtinId),
+  },
+
+  actions: {
+    /** 批量导入：单个文件失败不影响其余，返回成功数与失败清单。 */
+    async importFiles(paths: string[]) {
+      this.importing = true
+      const failures: string[] = []
+      try {
+        const results = await importsBridge.importFiles(paths)
+        for (const r of results) {
+          if (!r.ok || !r.collection) {
+            failures.push(`${r.name}: ${r.error ?? '未知错误'}`)
+            continue
+          }
+          this.addLayer({
+            name: r.name,
+            collection: r.collection,
+            kinds: (r.geometry_kinds ?? []) as GeometryKind[],
+            bbox: r.bbox,
+            sourcePath: r.path,
+          })
+        }
+        await log('info', `FE::layerStore | import ${results.length} files, ${failures.length} failed`)
+        return { succeeded: results.length - failures.length, failures }
+      } finally {
+        this.importing = false
+      }
+    },
+
+    /** 直接接收文本解析结果（粘贴 / 拖拽）。 */
+    addFromText(name: string, collection: FeatureCollection) {
+      const kinds = Array.from(
+        new Set(collection.features.map((f) => f.geometry?.type).filter(Boolean)),
+      ) as GeometryKind[]
+      this.addLayer({ name, collection, kinds })
+    },
+
+    addLayer(input: Omit<MapLayer, 'id' | 'visible' | 'styles'> & { color?: string }) {
+      const { color, ...data } = input
+      const layer: MapLayer = {
+        ...data,
+        id: nextId(),
+        visible: true,
+        styles: defaultStyles(data.kinds, color),
+      }
+      this.layers.unshift(layer)
+      this.activeId = layer.id
+      // 新图层进入统一图层栈的栈顶
+      useProjectStore().pushStack(vectorKey(layer.id))
+      this.revision++
+      return layer
+    },
+
+    /** 添加内置专题数据集为普通矢量图层；同一数据集只保留一层，重复添加时选中已有层。 */
+    async addBuiltin(meta: BuiltinDataset): Promise<MapLayer | null> {
+      const existing = this.layers.find((l) => l.builtinId === meta.id)
+      if (existing) {
+        this.activeId = existing.id
+        return existing
+      }
+      const collection = await loadBuiltin(meta.id)
+      if (!collection) return null
+      const layer = this.addLayer({
+        name: meta.name,
+        collection,
+        kinds: ['Point'],
+        bbox: collectionBbox(collection),
+        builtinId: meta.id,
+        attribution: meta.attribution,
+        color: meta.color,
+      })
+      // 专题参考层默认带名称标注（可在样式面板关闭）
+      for (const k of layer.kinds) {
+        if (layer.styles[k]) layer.styles[k] = { ...layer.styles[k], showLabels: true }
+      }
+      return layer
+    },
+
+    remove(id: string) {
+      this.layers = this.layers.filter((l) => l.id !== id)
+      if (this.activeId === id) this.activeId = this.layers[0]?.id ?? ''
+      useProjectStore().dropStack(vectorKey(id))
+      this.revision++
+    },
+
+    toggle(id: string) {
+      const l = this.layers.find((x) => x.id === id)
+      if (l) {
+        l.visible = !l.visible
+        this.revision++
+        useProjectStore().markDirty()
+      }
+    },
+
+    /** 仅在自身的数组内保留顺序；跨类型排序由 projectStore.stack 负责。 */
+    move(id: string, delta: number) {
+      const i = this.layers.findIndex((l) => l.id === id)
+      const j = i + delta
+      if (i < 0 || j < 0 || j >= this.layers.length) return
+      const arr = this.layers.slice()
+      ;[arr[i], arr[j]] = [arr[j], arr[i]]
+      this.layers = arr
+      this.revision++
+    },
+
+    setActive(id: string) {
+      this.activeId = id
+    },
+
+    updateStyle(layerId: string, kind: string, partial: Partial<LayerStyle>) {
+      const l = this.layers.find((x) => x.id === layerId)
+      if (!l) return
+      l.styles[kind] = { ...(l.styles[kind] ?? DEFAULT_STYLE), ...partial }
+      this.revision++
+    },
+
+    rename(id: string, name: string) {
+      const l = this.layers.find((x) => x.id === id)
+      if (l) l.name = name
+    },
+
+    /** 绘制工具产出的要素追加到活动图层（无图层或活动层为内置只读层时自动新建绘制图层）。 */
+    appendFeature(feature: MapLayer['collection']['features'][number]) {
+      let layer = this.active
+      if (!layer || layer.builtinId) {
+        layer = this.addLayer({
+          name: '绘制图层',
+          collection: { type: 'FeatureCollection', features: [] },
+          kinds: [],
+        })
+      }
+      layer.collection.features.push(feature)
+      const kind = feature.geometry?.type as GeometryKind
+      if (kind && !layer.kinds.includes(kind)) {
+        layer.kinds.push(kind)
+        layer.styles[kind] = { ...DEFAULT_STYLE, color: COLOR_PALETTE[layer.kinds.length % COLOR_PALETTE.length] }
+      }
+      this.revision++
+      // 绘制落下的要素要触发工程自动保存
+      useProjectStore().markDirty()
+    },
+
+    /** 从工程文件恢复图层状态。栈顺序由调用方设置。 */
+    restore(layers: MapLayer[]) {
+      this.layers = layers.map((l) => ({ ...l, styles: l.styles ?? {} }))
+      this.activeId = this.layers[0]?.id ?? ''
+      this.revision++
+    },
+
+    clear() {
+      const project = useProjectStore()
+      for (const l of this.layers) project.dropStack(vectorKey(l.id))
+      this.layers = []
+      this.activeId = ''
+      this.revision++
+    },
+
+    /** 合并所有可见图层为一个 FeatureCollection，供导出使用。 */
+    mergedCollection(): FeatureCollection {
+      return {
+        type: 'FeatureCollection',
+        features: this.visibleLayers.flatMap((l) => l.collection.features),
+      }
+    },
+  },
+})

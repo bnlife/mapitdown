@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vite/
+*.local
+.DS_Store
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# 打包产物与工具元数据
+Maploom_*_x64-setup.exe
+*.miora
