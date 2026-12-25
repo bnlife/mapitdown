@@ -73,22 +73,24 @@ async function pick(s: TileSource) {
 
 <template>
   <Dialog v-model:open="isOpen">
-    <DialogContent class="flex max-h-[90vh] flex-col gap-3 p-4 sm:max-w-[620px]">
+    <DialogContent class="flex max-h-[90vh] w-[min(92vw,620px)] max-w-[620px] flex-col gap-3 overflow-hidden p-4 sm:rounded-lg">
       <div class="flex items-center pr-8">
         <DialogTitle class="text-sm font-medium">底图选择</DialogTitle>
       </div>
       <DialogDescription class="sr-only">按分类浏览底图预设，选择一张作为不透明栈底，选完自动收起。</DialogDescription>
 
-      <ScrollArea class="max-h-[72vh] pr-1">
+      <ScrollArea class="min-h-0 flex-1 pr-1">
         <div class="flex flex-col gap-3">
           <div v-for="g in sources.basemapGroups" :key="g.category">
-            <div class="mb-1.5 text-[11px] font-medium tracking-wide text-muted-foreground">
-              {{ g.category }} · {{ g.items.length }}
+            <div class="mb-1.5 flex items-center gap-2">
+              <span class="text-xs font-semibold text-foreground">{{ g.category }}</span>
+              <span class="text-[11px] tabular-nums text-muted-foreground">{{ g.items.length }}</span>
+              <span class="h-px flex-1 bg-border" />
             </div>
             <div class="grid grid-cols-4 gap-2">
               <Button v-for="s in g.items" :key="s.id" variant="ghost"
                 :class="cn('basemap-card', s.id === sources.activeId && 'basemap-card-active')"
-                :title="`${s.name} · 瓦片上限 z${s.max_zoom}`" @click="pick(s)">
+                :title="s.name" @click="pick(s)">
                 <span class="basemap-thumb">
                   <img v-if="thumbs[s.id]" :src="thumbs[s.id]" :alt="s.name" class="h-full w-full object-cover" />
                   <component v-else :is="categoryIcon(g.category)" class="size-5 text-muted-foreground/60" />
@@ -96,8 +98,7 @@ async function pick(s: TileSource) {
                     <Check class="size-3" />
                   </span>
                 </span>
-                <span class="w-full truncate text-left text-[11px] leading-tight">{{ s.name }}</span>
-                <span class="w-full text-left text-[10px] tabular-nums text-muted-foreground">z{{ s.max_zoom }}</span>
+                <span class="w-full truncate text-left text-xs leading-tight">{{ s.name }}</span>
               </Button>
             </div>
           </div>
