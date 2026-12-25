@@ -17,14 +17,15 @@ src/
 │   │   ├── Toolbar.vue      ← 顶栏：任务标题 / 图标化分段绘制模式 / 图标化量测下拉 / 叠加层图标 chips / 文件菜单
 │   │   ├── TasksPanel.vue   ← 侧栏顶部：任务列表、新建、内联重命名、删除确认、脏标记
 │   │   ├── OverlayChips.vue ← 顶栏叠加层图标开关（chips，悬停 Tooltip 显字，可折叠成 OverlayMenu）
-│   │   ├── StatusBar.vue    ← 底栏：工具 / 坐标 / 缩放与上限 / 叠加计数 / 底图选择器入口
+│   │   ├── StatusBar.vue    ← 底栏：缩放与上限 / 超限警告 / 量测文本 / 绘制顶点数（工具名、坐标、叠加计数、底图入口已移出）
 │   │   └── SourceManagerDialog.vue ← 自定义图源 / 缓存统计 / 清空缓存
 │   ├── map/
-│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、绘制与量测渲染/交互、测量卡
+│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、测量卡
 │   │   ├── LayersPanel.vue  ← 统一图层栈：瓦片叠加层 + 数据图层混合排序
 │   │   ├── OverlayMenu.vue  ← 图层面板内的叠加层预设入口（入栈即 `r:` 行）
 │   │   ├── BuiltinMenu.vue  ← 图层面板内的内置专题数据入口（入栈即 `v:` 矢量图层）
-│   │   ├── BasemapPicker.vue ← 状态栏唤出的网格卡片浮层（单选底图）
+│   │   ├── BasemapFab.vue   ← 画布右下角底图切换控件（当前底图缩略图 + 底图名，点按打开 BasemapPicker）
+│   │   ├── BasemapPicker.vue ← 底图缩略图控件唤出的网格卡片浮层（单选底图）
 │   │   └── StylePanel.vue   ← 活动图层样式：颜色 / 不透明度 / 线宽
 │   ├── ui/                  ← shadcn-vue 组件源码
 │   └── (无 Toolstrip / SourcesPanel，图标条与图源面板已移除)
@@ -113,7 +114,7 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 
 | 对象 | 入口 | 交互 | 状态来源 |
 |---|---|---|---|
-| 底图 | 状态栏「底图 …」徽标 → `BasemapPicker` 网格卡片浮层 | 恰好选一，实色边框 + 角标高亮，点选即切换并收起 | `sourceStore.activeId` |
+| 底图 | 画布右下角 `BasemapFab`（当前底图缩略图卡片）→ `BasemapPicker` 网格卡片浮层 | 恰好选一，实色边框 + 角标高亮，点选即切换并收起 | `sourceStore.activeId` |
 | 叠加层 | 顶栏 `OverlayChips` 一排快捷开关（默认展开，可折叠为 `OverlayMenu`「叠加层 (n/m) ▾」）；侧栏「图层」面板标题栏 `OverlayMenu` 下拉 | 点 chip 即切换单个叠加层；下拉可勾多个，`@select` 里 `preventDefault` 保持菜单打开 | `overlayStore.hasSource(sourceId)` |
 
 底图卡片缩略图由 `src/lib/thumbnail.ts` 取 z2 的 8 张真实瓦片拼成，走现有 `get_tile` 缓存，不新增数据源、不给 `TileSource` 加字段、不需要 schema 迁移；加载失败降级为分类图标占位。叠加层点一下就作为 `r:` 行进统一栈，与数据图层同面板排序/显隐/透明度/删除，闭环不跨面板。同一目录项最多一层（`addFromSource` 幂等）；切换底图时上层全部保留。
@@ -125,7 +126,8 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 ### 气象功能（阶段 20，2026-12-25 已整套回滚）
 
 - **气象叠加层已回滚**：阶段 20 曾接入三条 NASA GIBS 气象图层（向日葵-9 红外、VIIRS 真彩、IMERG 降水）与配套动态缓存 TTL（`cache_ttl_secs`、`?v=floor(now/ttl)`、Rust `read_fresh/ttl_expired`、前端 15s 签名轮询）。用户实测叠加到底图效果不好，先回滚叠加层与 TTL（schema v10 移除三条预设）。
-- **实时天气读数也已移除**：状态栏 Open-Meteo 天气（`get_weather` / `commands/weather.rs` / `bridge/weather.ts` / `lib/weather.ts` / `WeatherNow` / `.weather-pill` 样式 / `weather.spec.ts`）按用户「清理干净」要求一并删除；`reqwest` 仍被 `tile.rs` 使用，`/v1/forecast` 等外部调用不再存在。状态栏恢复为「… ｜ 叠加 n ｜ 底图 …」。
+- **实时天气读数也已移除**：状态栏 Open-Meteo 天气（`get_weather` / `commands/weather.rs` / `bridge/weather.ts` / `lib/weather.ts` / `WeatherNow` / `.weather-pill` 样式 / `weather.spec.ts`）按用户「清理干净」要求一并删除；`reqwest` 仍被 `tile.rs` 使用，`/v1/forecast` 等外部调用不再存在。
+- **状态栏与画布控件（2026-12-25 精简）**：`StatusBar.vue` 只留缩放/上限、超限警告、量测文本与绘制顶点数；坐标改为 `MapCanvas` 内 `.cursor-coord` 跟随鼠标的纯数值提示（`formatCoord` 返回 `纬度, 经度`），量测与拖动地图时隐藏、贴边翻转；底图切换入口迁到画布右下角 `BasemapFab`（112×96 缩略图卡片，`getThumbnail` 取当前底图预览，专注模式隐藏），`MapLibre NavigationControl` 移到右上角，归因按钮 `margin-right: 136px` 让位，`Toaster` 改 `bottom-center`。
 
 ### 任务与自动保存
 

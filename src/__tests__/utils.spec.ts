@@ -24,7 +24,8 @@ describe('formatters', () => {
     expect(formatBytes(2048)).toBe('2.0 KB')
     expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB')
   })
-  it('coord uses hemisphere letters', () => {
-    expect(formatCoord(120.5, -30.25)).toBe('30.2500°S, 120.5000°E')
+  it('coord keeps numeric values only (lat, lng)', () => {
+    expect(formatCoord(120.5, -30.25)).toBe('-30.2500, 120.5000')
+    expect(formatCoord(107.6211, 29.4137)).toBe('29.4137, 107.6211')
   })
 })

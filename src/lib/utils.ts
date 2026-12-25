@@ -24,8 +24,10 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
+/**
+ * 坐标紧凑文本：只保留数值（纬度在前、逗号分隔），供光标旁提示使用。
+ * 例：formatCoord(107.6211, 29.4137) → "29.4137, 107.6211"
+ */
 export function formatCoord(lng: number, lat: number): string {
-  const ns = lat >= 0 ? 'N' : 'S'
-  const ew = lng >= 0 ? 'E' : 'W'
-  return `${Math.abs(lat).toFixed(4)}°${ns}, ${Math.abs(lng).toFixed(4)}°${ew}`
+  return `${lat.toFixed(4)}, ${lng.toFixed(4)}`
 }

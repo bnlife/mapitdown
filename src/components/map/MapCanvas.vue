@@ -16,7 +16,7 @@ import { useToolStore } from '@/stores/toolStore'
 import { bottomUp, parseKey } from '@/lib/stack'
 import { pickLabelProperty } from '@/lib/labels'
 import { computeMeasure, type LngLat, type MeasureInfo } from '@/lib/measure'
-import { formatArea, formatDistance } from '@/lib/utils'
+import { formatArea, formatCoord, formatDistance } from '@/lib/utils'
 import type { MapLayer, GeometryKind, LayerStyle, Viewport } from '@/types'
 import { DEFAULT_STYLE } from '@/types'
 
@@ -33,6 +33,25 @@ let mapLoaded = false
 let protocolRegistered = false
 let rebuildTimer: number | undefined
 let syncTimer: number | undefined
+
+/** 鼠标在画布内的像素位置与贴边翻转标记，用于跟随光标的坐标提示 */
+const hoverPoint = ref<{ x: number; y: number; flipX: boolean; flipY: boolean } | null>(null)
+/** 拖动地图期间隐藏坐标提示，避免跟随抖动 */
+const mapDragging = ref(false)
+const COORD_TIP_FLIP_X = 150
+const COORD_TIP_FLIP_Y = 48
+
+const coordTip = computed(() => {
+  const p = hoverPoint.value
+  const c = toolStore.cursor
+  if (!p || !c || mapDragging.value || toolStore.isMeasure) return null
+  const tx = p.flipX ? 'calc(-100% - 12px)' : '12px'
+  const ty = p.flipY ? 'calc(-100% - 12px)' : '14px'
+  return {
+    text: formatCoord(c[0], c[1]),
+    style: { left: `${p.x}px`, top: `${p.y}px`, transform: `translate(${tx}, ${ty})` },
+  }
+})
 
 const DRAFT_SOURCE = '__draft'
 const DRAFT_LAYER_LINE = '__draft-line'
@@ -579,6 +598,8 @@ function scheduleMeasureSync(withLabels: boolean) {
 function rebuildMap() {
   if (!container.value) return
   mapLoaded = false
+  hoverPoint.value = null
+  mapDragging.value = false
   clearMeasureMarkers()
   measureLayerHandlersBound = false
   if (map) {
@@ -597,7 +618,8 @@ function rebuildMap() {
     // PNG 导出需要保留绘图缓冲区，否则 toDataURL 会得到空白
     canvasContextAttributes: { preserveDrawingBuffer: true },
   })
-  map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'bottom-right')
+  // 导航控件放右上角，把右下角让给底图切换控件
+  map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right')
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-left')
 
   map.on('load', () => {
@@ -607,6 +629,14 @@ function rebuildMap() {
   })
   map.on('mousemove', (e) => {
     toolStore.setCursor([e.lngLat.lng, e.lngLat.lat])
+    const w = container.value?.clientWidth ?? 0
+    const h = container.value?.clientHeight ?? 0
+    hoverPoint.value = {
+      x: e.point.x,
+      y: e.point.y,
+      flipX: w > 0 && e.point.x > w - COORD_TIP_FLIP_X,
+      flipY: h > 0 && e.point.y > h - COORD_TIP_FLIP_Y,
+    }
     if (dragIdx != null && toolStore.isMeasure) {
       // 超过 4px 才算拖拽，避免点按节点时手抖把点挪位
       if (!dragMoved && dragStartPoint
@@ -616,7 +646,17 @@ function rebuildMap() {
       scheduleMeasureSync(true)
     }
   })
-  map.on('mouseout', () => toolStore.setCursor(null))
+  map.on('mouseout', () => {
+    toolStore.setCursor(null)
+    hoverPoint.value = null
+  })
+  map.on('dragstart', () => {
+    mapDragging.value = true
+    hoverPoint.value = null
+  })
+  map.on('dragend', () => {
+    mapDragging.value = false
+  })
   map.on('moveend', () => {
     if (!map) return
     const c = map.getCenter()
@@ -963,6 +1003,7 @@ const ready = computed(() => !!sourceStore.active)
     <div v-if="!ready" class="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
       正在初始化图源…
     </div>
+    <div v-if="coordTip" class="cursor-coord" :style="coordTip.style">{{ coordTip.text }}</div>
     <div v-if="toolStore.mode === 'point' || (toolStore.isDrawing && !toolStore.isMeasure)"
       class="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-md border bg-card px-3 py-1.5 text-xs shadow-sm">
       <template v-if="toolStore.mode === 'point'">单击地图放点 · Esc 退出</template>

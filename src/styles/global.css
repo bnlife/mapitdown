@@ -207,14 +207,6 @@
   background: var(--accent);
   color: var(--accent-foreground);
 }
-.status-basemap-btn {
-  height: 22px;
-  gap: 4px;
-  padding: 0 6px;
-  font-size: 11px;
-  color: var(--card-foreground);
-}
-
 /* 侧栏自带 tab，取代原来的纵向图标条 */
 .panel-tabs {
   display: flex;
@@ -525,4 +517,110 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
   font-weight: 700;
   font-size: 11.5px;
+}
+
+/* 跟随鼠标的坐标提示：纯数值，深色胶囊样式与量测光标气泡一致 */
+.cursor-coord {
+  position: absolute;
+  z-index: 5;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgb(17 24 39 / 0.82);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.22);
+}
+
+/* 画布右下角的底图切换控件（手机地图 App 风格：缩略图 + 底图名） */
+.basemap-fab {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 10;
+  display: block;
+  width: 112px;
+  height: 96px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--card);
+  border-radius: 16px;
+  background: var(--secondary);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.26), 0 1px 3px rgb(0 0 0 / 0.18);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.basemap-fab:hover {
+  transform: translateY(-1px) scale(1.02);
+  box-shadow: 0 9px 24px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.18);
+}
+.basemap-fab:active {
+  transform: scale(0.98);
+}
+.basemap-fab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.basemap-fab-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+.basemap-fab-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-foreground);
+}
+.basemap-fab-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 54px;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.74) 10%, rgb(0 0 0 / 0.34) 58%, transparent);
+  pointer-events: none;
+}
+.basemap-fab-label {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  color: #fff;
+  text-align: left;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+}
+.basemap-fab-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 9px;
+  line-height: 11px;
+  letter-spacing: 0.04em;
+  opacity: 0.86;
+}
+.basemap-fab-name {
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* MapLibre 归因按钮右移，给右下角底图控件让位（112 + 右边距 14 + 间隙 10） */
+.maplibregl-ctrl-bottom-right > .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  margin-right: 136px;
 }

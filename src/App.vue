@@ -12,6 +12,7 @@ import Toolbar from '@/components/app/Toolbar.vue'
 import StatusBar from '@/components/app/StatusBar.vue'
 import TasksPanel from '@/components/app/TasksPanel.vue'
 import BasemapPicker from '@/components/map/BasemapPicker.vue'
+import BasemapFab from '@/components/map/BasemapFab.vue'
 import MapCanvas from '@/components/map/MapCanvas.vue'
 import LayersPanel from '@/components/map/LayersPanel.vue'
 import StylePanel from '@/components/map/StylePanel.vue'
@@ -107,7 +108,7 @@ onBeforeUnmount(() => {
 
 <template>
   <TooltipProvider>
-    <Toaster position="bottom-right" rich-colors />
+    <Toaster position="bottom-center" rich-colors />
     <div class="flex h-screen w-screen overflow-hidden bg-muted text-foreground">
       <div class="flex min-w-0 flex-1 flex-col">
         <Toolbar v-if="!tool.focusMode" @export-png="exportPng" @open-tasks="openSidebar()" />
@@ -150,10 +151,11 @@ onBeforeUnmount(() => {
                 <Layers class="size-3.5" /> 图层
               </Button>
             </div>
+            <BasemapFab v-if="!tool.focusMode" @open="basemapOpen = true" />
           </div>
         </div>
 
-        <StatusBar @open-basemap="basemapOpen = true" />
+        <StatusBar />
       </div>
     </div>
     <BasemapPicker v-model:open="basemapOpen" />
