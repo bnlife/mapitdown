@@ -213,6 +213,7 @@ data_dir/tasks/
   三指 / 中途抬指 → 本轮作废（awaitAllUp），两指全离才开启下一轮；单指触控不做任何地图操作
 ```
 
+- **双指手势的硬件前提**：只响应 `pointerType === 'touch'` 的指针（Windows 触摸屏 / 触控数位屏）。纯笔数位板（如 Wacom Intuos / Intuos BT 系列）没有触控传感器，双指手势在它上面物理上不可用；需要双指时用笔记本触控屏或触控数位屏，纯笔场景用空格/笔侧键/中键拖动平移 + 滚轮或右上角 +/− 缩放。
 - **无旋转 / 无俯仰不变量**：`maxPitch: 0`、`dragRotate / pitchWithRotate / touchZoomRotate / touchPitch / keyboard` 全关，罗盘不渲染，`applyViewport` 与 `moveend` 强制 `bearing = pitch = 0`。
 - **视野锁定**：`toolStore.viewLocked` 只改 `applyInteractionState()`（dragPan / scrollZoom / boxZoom / doubleClickZoom），绘制/样式/量测/底图/叠加层不受影响。
 - **钩子归属**：`SnapIndex` 只索引可见矢量层（LineString / Polygon 各环），排除当前可编辑层；索引在 `syncLayers`、`moveend`、`layerStore.activeId`、`load` 时失效重建（按视口外扩 60px 裁剪入网格）。
