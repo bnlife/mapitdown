@@ -3,16 +3,16 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Toaster, toast } from 'vue-sonner'
 import { save } from '@tauri-apps/plugin-dialog'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Layers, ListTodo, X, Minimize2 } from 'lucide-vue-next'
+import { Layers, X, Minimize2 } from 'lucide-vue-next'
 import { projectBridge } from '@/bridge/project'
 import { log } from '@/bridge/log'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import Toolbar from '@/components/app/Toolbar.vue'
-import TasksPanel from '@/components/app/TasksPanel.vue'
 import BasemapPicker from '@/components/map/BasemapPicker.vue'
 import BasemapFab from '@/components/map/BasemapFab.vue'
 import MapCanvas from '@/components/map/MapCanvas.vue'
+import AddMenu from '@/components/map/AddMenu.vue'
 import LayersPanel from '@/components/map/LayersPanel.vue'
 import StylePanel from '@/components/map/StylePanel.vue'
 import { useToolStore } from '@/stores/toolStore'
@@ -24,7 +24,7 @@ type PanelKey = 'layers' | 'styles'
 const tool = useToolStore()
 const project = useProjectStore()
 const tasks = useTaskStore()
-/** 默认收起侧栏，画布占满；点角落「任务」「图层」或进入绘制模式时再展开。 */
+/** 默认收起侧栏，画布占满；点画布左上角「图层」或进入绘制模式时再展开。 */
 const sidebarOpen = ref(false)
 const panelTab = ref<PanelKey>('layers')
 const basemapOpen = ref(false)
@@ -32,20 +32,6 @@ const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
 
 let stopDirtyWatch: (() => void) | undefined
 let unlistenClose: (() => void) | undefined
-
-function openSidebar(tab?: PanelKey) {
-  if (tab) panelTab.value = tab
-  sidebarOpen.value = true
-}
-
-function selectPanel(v: PanelKey) {
-  if (sidebarOpen.value && panelTab.value === v) {
-    sidebarOpen.value = false
-    return
-  }
-  panelTab.value = v
-  sidebarOpen.value = true
-}
 
 async function exportPng() {
   const dataUrl = canvas.value?.exportPng()
@@ -77,7 +63,10 @@ function onVisibility() {
 
 watch(() => tool.mode, (m) => {
   // 量测不需要图层面板，不自动展开侧栏，把画布留给测量
-  if (m !== 'pan' && !tool.isMeasure && !tool.focusMode) openSidebar('layers')
+  if (m !== 'pan' && !tool.isMeasure && !tool.focusMode) {
+    panelTab.value = 'layers'
+    sidebarOpen.value = true
+  }
 })
 
 onMounted(async () => {
@@ -110,29 +99,31 @@ onBeforeUnmount(() => {
     <Toaster position="bottom-center" rich-colors />
     <div class="flex h-screen w-screen overflow-hidden bg-muted text-foreground">
       <div class="flex min-w-0 flex-1 flex-col">
-        <Toolbar v-if="!tool.focusMode" @export-png="exportPng" @open-tasks="openSidebar()" />
+        <Toolbar v-if="!tool.focusMode" @export-png="exportPng" />
 
         <div class="flex min-h-0 flex-1">
-          <div v-if="sidebarOpen && !tool.focusMode"
-            class="flex w-72 shrink-0 flex-col overflow-hidden border-r bg-muted">
-            <TasksPanel class="shrink-0" />
-            <div class="panel-tabs">
+          <aside v-if="sidebarOpen && !tool.focusMode"
+            class="flex w-72 shrink-0 flex-col overflow-hidden border-r bg-card">
+            <div class="sidebar-head">
               <Button variant="ghost" size="default"
                 :class="['panel-tab', panelTab === 'layers' && 'panel-tab-active']"
-                @click="selectPanel('layers')">图层</Button>
+                @click="panelTab = 'layers'">图层</Button>
               <Button variant="ghost" size="default"
                 :class="['panel-tab', panelTab === 'styles' && 'panel-tab-active']"
-                @click="selectPanel('styles')">样式</Button>
-              <Button variant="ghost" size="icon" class="ml-auto size-7" title="收起侧栏"
-                @click="sidebarOpen = false">
-                <X class="size-3.5" />
-              </Button>
+                @click="panelTab = 'styles'">样式</Button>
+              <div class="ml-auto flex items-center gap-0.5">
+                <AddMenu v-if="panelTab === 'layers'" />
+                <Button variant="ghost" size="icon" class="size-7" title="收起侧栏"
+                  @click="sidebarOpen = false">
+                  <X class="size-3.5" />
+                </Button>
+              </div>
             </div>
-            <div class="min-h-0 flex-1 p-2 pt-1">
+            <div class="min-h-0 flex-1">
               <LayersPanel v-if="panelTab === 'layers'" @fit="fitBbox" />
               <StylePanel v-else />
             </div>
-          </div>
+          </aside>
 
           <div class="relative min-w-0 flex-1">
             <MapCanvas ref="canvas" />
@@ -140,16 +131,11 @@ onBeforeUnmount(() => {
               @click="tool.toggleFocus()">
               <Minimize2 class="size-3.5" /> 退出专注
             </Button>
-            <div v-else-if="!sidebarOpen" class="canvas-corner-group">
-              <Button variant="secondary" size="default" class="canvas-corner-btn" title="打开任务列表"
-                @click="openSidebar()">
-                <ListTodo class="size-3.5" /> 任务
-              </Button>
-              <Button variant="secondary" size="default" class="canvas-corner-btn" title="打开图层面板"
-                @click="openSidebar('layers')">
-                <Layers class="size-3.5" /> 图层
-              </Button>
-            </div>
+            <Button v-else variant="secondary" size="default"
+              :class="['canvas-corner-btn', sidebarOpen && 'canvas-corner-btn-open']"
+              :title="sidebarOpen ? '收起图层面板' : '打开图层面板'" @click="sidebarOpen = !sidebarOpen">
+              <Layers class="size-3.5" /> 图层
+            </Button>
             <BasemapFab v-if="!tool.focusMode" @open="basemapOpen = true" />
           </div>
         </div>

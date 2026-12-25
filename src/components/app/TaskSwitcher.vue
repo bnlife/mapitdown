@@ -1,13 +1,8 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import {
-  ListTodo, Plus, MoreHorizontal, Pencil, Trash2, ChevronDown, ChevronRight,
-} from 'lucide-vue-next'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
-} from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { useTaskStore } from '@/stores/taskStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -18,9 +13,15 @@ import type { TaskMeta } from '@/types'
 const tasks = useTaskStore()
 const project = useProjectStore()
 
-/** 任务区可折叠；折叠状态仅本机记住，不写进工程。 */
-const collapsed = ref(localStorage.getItem('maploom.tasks.collapsed') === '1')
-watch(collapsed, (v) => localStorage.setItem('maploom.tasks.collapsed', v ? '1' : '0'))
+/** 顶栏当前任务按钮 + 下拉弹出层：任务切换、新建、内联重命名、删除确认。 */
+const open = ref(false)
+const rootEl = ref<HTMLElement | null>(null)
+
+const triggerTitle = computed(() => {
+  if (tasks.saving) return '正在保存…'
+  if (project.dirty) return '有未保存的改动（自动保存中）'
+  return '切换或管理任务'
+})
 
 const editingId = ref<string | null>(null)
 const editingName = ref('')
@@ -30,13 +31,33 @@ const pendingDelete = ref<TaskMeta | null>(null)
 /** 相对时间每分钟刷新一次，避免列表里的「x 分钟前」长期不更新。 */
 const nowMs = ref(Date.now())
 let timer: number | undefined
+
+function onDocPointerDown(e: PointerEvent): void {
+  if (!open.value) return
+  const el = rootEl.value
+  if (el && e.target instanceof Node && !el.contains(e.target)) open.value = false
+}
+
+function onDocKeyDown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && open.value) open.value = false
+}
+
 onMounted(() => {
+  document.addEventListener('pointerdown', onDocPointerDown, true)
+  document.addEventListener('keydown', onDocKeyDown)
   timer = window.setInterval(() => {
     nowMs.value = Date.now()
   }, 60_000)
 })
+
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocPointerDown, true)
+  document.removeEventListener('keydown', onDocKeyDown)
   if (timer) window.clearInterval(timer)
+})
+
+watch(open, (v) => {
+  if (!v) cancelRename()
 })
 
 function relativeTime(ms: number, now: number): string {
@@ -90,9 +111,14 @@ async function commitRename(): Promise<void> {
 }
 
 async function select(t: TaskMeta): Promise<void> {
-  if (editingId.value === t.id || t.id === tasks.currentId) return
+  if (editingId.value === t.id) return
+  if (t.id === tasks.currentId) {
+    open.value = false
+    return
+  }
   try {
     await tasks.switchTask(t.id)
+    open.value = false
   } catch (e) {
     toast.error(`切换任务失败: ${e}`)
   }
@@ -105,6 +131,11 @@ async function create(): Promise<void> {
   } catch (e) {
     toast.error(`新建任务失败: ${e}`)
   }
+}
+
+function askDelete(t: TaskMeta): void {
+  pendingDelete.value = t
+  open.value = false
 }
 
 async function confirmDelete(): Promise<void> {
@@ -121,51 +152,52 @@ async function confirmDelete(): Promise<void> {
 </script>
 
 <template>
-  <section class="flex shrink-0 flex-col border-b bg-card">
-    <div class="flex h-9 items-center justify-between px-2">
-      <Button variant="ghost" size="default" class="task-section-title"
-        :title="collapsed ? '展开任务列表' : '收起任务列表'" @click="collapsed = !collapsed">
-        <ChevronRight v-if="collapsed" class="size-3.5 text-muted-foreground" />
-        <ChevronDown v-else class="size-3.5 text-muted-foreground" />
-        <ListTodo class="size-3.5 text-muted-foreground" />
-        <span>任务</span>
-        <span class="text-[11px] font-normal tabular-nums text-muted-foreground">{{ tasks.tasks.length }}</span>
-      </Button>
-      <Button variant="ghost" size="icon" class="size-7" title="新建任务" @click="create">
-        <Plus class="size-4" />
-      </Button>
-    </div>
+  <div ref="rootEl" class="relative shrink-0">
+    <Button variant="ghost" size="default" class="task-title-btn"
+      :title="triggerTitle" aria-haspopup="dialog" :aria-expanded="open" @click="open = !open">
+      <span class="max-w-[150px] truncate">{{ project.name }}</span>
+      <span v-if="tasks.saving || project.dirty" class="task-save-dot"
+        :class="tasks.saving && 'task-save-dot-busy'" />
+      <ChevronDown class="size-3 text-muted-foreground transition-transform" :class="open && 'rotate-180'" />
+    </Button>
 
-    <div v-if="!collapsed" class="max-h-[196px] overflow-y-auto px-1.5 pb-1.5">
-      <div v-for="t in tasks.tasks" :key="t.id"
-        :class="cn('task-item', t.id === tasks.currentId && 'task-item-active')"
-        @click="select(t)" @dblclick="startRename(t)">
-        <div class="flex min-w-0 flex-1 flex-col">
-          <Input v-if="editingId === t.id" :ref="setInputRef" v-model="editingName"
-            class="task-inline-input" @click.stop
-            @keydown.enter.prevent="commitRename" @keydown.esc.prevent="cancelRename" @blur="commitRename" />
-          <template v-else>
-            <span class="task-item-name truncate text-[13px] leading-tight">{{ t.name }}</span>
-            <span class="truncate text-[10px] leading-tight text-muted-foreground">{{ subtitle(t) }}</span>
-          </template>
-        </div>
-        <span v-if="t.id === tasks.currentId && project.dirty" class="task-dirty-dot"
-          title="有改动，稍后自动保存" />
-        <DropdownMenu v-if="editingId !== t.id">
-          <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="icon" class="task-more-btn" title="任务操作" @click.stop>
-              <MoreHorizontal class="size-3.5" />
+    <div v-if="open" class="task-pop" role="dialog" aria-label="任务列表">
+      <div class="task-pop-head">
+        <span class="task-pop-title">
+          任务
+          <span class="font-normal tabular-nums text-muted-foreground">{{ tasks.tasks.length }}</span>
+        </span>
+        <Button variant="ghost" size="default" class="task-pop-new" title="新建任务" @click="create">
+          <Plus class="size-3.5" /> 新建
+        </Button>
+      </div>
+      <div class="task-pop-list">
+        <div v-for="t in tasks.tasks" :key="t.id"
+          :class="cn('task-item group', t.id === tasks.currentId && 'task-item-active')"
+          @click="select(t)" @dblclick="startRename(t)">
+          <div class="flex min-w-0 flex-1 flex-col">
+            <Input v-if="editingId === t.id" :ref="setInputRef" v-model="editingName"
+              class="task-inline-input" @click.stop
+              @keydown.enter.prevent.stop="commitRename" @keydown.esc.prevent.stop="cancelRename"
+              @blur="commitRename" />
+            <template v-else>
+              <span class="task-item-name truncate text-[13px] leading-tight">{{ t.name }}</span>
+              <span class="truncate text-[10px] leading-tight text-muted-foreground">{{ subtitle(t) }}</span>
+            </template>
+          </div>
+          <span v-if="t.id === tasks.currentId && project.dirty" class="task-dirty-dot"
+            title="有改动，稍后自动保存" />
+          <div v-if="editingId !== t.id" class="task-row-actions">
+            <Button variant="ghost" size="icon" class="task-more-btn" title="重命名"
+              @click.stop="startRename(t)">
+              <Pencil class="size-3" />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-36">
-            <DropdownMenuItem @select="startRename(t)">
-              <Pencil class="size-3.5" /> 重命名
-            </DropdownMenuItem>
-            <DropdownMenuItem @select="() => { pendingDelete = t }">
-              <Trash2 class="size-3.5" /> 删除
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <Button variant="ghost" size="icon" class="task-more-btn" title="删除"
+              @click.stop="askDelete(t)">
+              <Trash2 class="size-3" />
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -182,5 +214,5 @@ async function confirmDelete(): Promise<void> {
         </div>
       </DialogContent>
     </Dialog>
-  </section>
+  </div>
 </template>

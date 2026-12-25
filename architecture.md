@@ -11,18 +11,18 @@ Maploom 是桌面端地图制图工具：以在线栅格瓦片为底图，批量
 ```
 src/
 ├── main.ts                  ← 入口：Vue app + Pinia + 全局错误捕获
-├── App.vue                  ← 根组件：Toolbar + 上下分区侧栏（任务列表 + 图层/样式 tab）+ 画布 + 浮层（底部状态栏已移除）
+├── App.vue                  ← 根组件：Toolbar + 侧栏（单头部 tab + 图层/样式内容）+ 画布 + 浮层（底部状态栏已移除）
 ├── components/
 │   ├── app/
-│   │   ├── Toolbar.vue      ← 顶栏：任务标题 / 图标化分段绘制模式 / 图标化量测下拉 / 叠加层图标 chips / 文件菜单
-│   │   ├── TasksPanel.vue   ← 侧栏顶部：任务列表、新建、内联重命名、删除确认、脏标记
+│   │   ├── Toolbar.vue      ← 顶栏：品牌 + 任务下拉 / 图标化分段绘制模式 / 图标化量测下拉 / 叠加层图标 chips / 文件菜单
+│   │   ├── TaskSwitcher.vue ← 顶栏任务控件：当前任务名 + 保存状态点 + 下拉任务列表（切换/新建/就地重命名/删除确认）
 │   │   ├── OverlayChips.vue ← 顶栏叠加层图标开关（chips，悬停 Tooltip 显字，可折叠成 OverlayMenu）
 │   └── SourceManagerDialog.vue ← 自定义图源 / 缓存统计 / 清空缓存
 │   ├── map/
 │   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、测量卡
-│   │   ├── LayersPanel.vue  ← 统一图层栈：瓦片叠加层 + 数据图层混合排序
-│   │   ├── OverlayMenu.vue  ← 图层面板内的叠加层预设入口（入栈即 `r:` 行）
-│   │   ├── BuiltinMenu.vue  ← 图层面板内的内置专题数据入口（入栈即 `v:` 矢量图层）
+│   │   ├── LayersPanel.vue  ← 统一图层栈：瓦片叠加层 + 数据图层混合排序（无独立面板头，头部操作在 App.vue 侧栏头）
+│   │   ├── AddMenu.vue      ← 侧栏「＋ 添加」统一入口：叠加层（多选）/ 内置专题数据 / 导入本地数据
+│   │   ├── OverlayMenu.vue  ← 顶栏折叠态的叠加层预设下拉（入栈即 `r:` 行）
 │   │   ├── BasemapFab.vue   ← 画布右下角底图切换控件（当前底图缩略图 + 底图名，点按打开 BasemapPicker）
 │   │   ├── BasemapPicker.vue ← 底图缩略图控件唤出的网格卡片浮层（单选底图）
 │   │   └── StylePanel.vue   ← 活动图层样式：颜色 / 不透明度 / 线宽
@@ -114,7 +114,7 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 | 对象 | 入口 | 交互 | 状态来源 |
 |---|---|---|---|
 | 底图 | 画布右下角 `BasemapFab`（当前底图缩略图卡片）→ `BasemapPicker` 网格卡片浮层（标题「底图选择」，无多余徽标/说明） | 单选，实色边框 + 角标高亮，点选即切换并收起 | `sourceStore.activeId` |
-| 叠加层 | 顶栏 `OverlayChips` 一排快捷开关（默认展开，可折叠为 `OverlayMenu`「叠加层 (n/m) ▾」）；侧栏「图层」面板标题栏 `OverlayMenu` 下拉 | 点 chip 即切换单个叠加层；下拉可勾多个，`@select` 里 `preventDefault` 保持菜单打开 | `overlayStore.hasSource(sourceId)` |
+| 叠加层 | 顶栏 `OverlayChips` 一排快捷开关（默认展开，可折叠为 `OverlayMenu`「叠加层 (n/m) ▾」）；侧栏头部「＋ 添加 ▾」`AddMenu`（叠加层 + 内置专题 + 导入数据） | 点 chip 即切换单个叠加层；下拉可勾多个，`@select` 里 `preventDefault` 保持菜单打开 | `overlayStore.hasSource(sourceId)` |
 
 底图卡片缩略图由 `src/lib/thumbnail.ts` 取 z2 的 8 张真实瓦片拼成，走现有 `get_tile` 缓存，不新增数据源、不给 `TileSource` 加字段、不需要 schema 迁移；加载失败降级为分类图标占位。叠加层点一下就作为 `r:` 行进统一栈，与数据图层同面板排序/显隐/透明度/删除，闭环不跨面板。同一目录项最多一层（`addFromSource` 幂等）；切换底图时上层全部保留。
 
@@ -128,10 +128,11 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 - **实时天气读数也已移除**：状态栏 Open-Meteo 天气（`get_weather` / `commands/weather.rs` / `bridge/weather.ts` / `lib/weather.ts` / `WeatherNow` / `.weather-pill` 样式 / `weather.spec.ts`）按用户「清理干净」要求一并删除；`reqwest` 仍被 `tile.rs` 使用，`/v1/forecast` 等外部调用不再存在。
 - **底部状态栏移除与底图选择器精简（2026-12-25 阶段 22）**：`StatusBar.vue` 删除（`z / zN`、超限警告、量测文本、绘制顶点数全部不再显示），画布直抵窗口底边；`BasemapPicker` 标题只留「底图选择」，去掉「恰好选一」徽标、预设数与底部「缩略图取 z2… / 选中即切换并收起」说明行。
 - **画布控件与光标坐标（2026-12-25 阶段 21）**：坐标改为 `MapCanvas` 内 `.cursor-coord` 跟随鼠标的纯数值提示（`formatCoord` 返回 `纬度, 经度`），量测与拖动地图时隐藏、贴边翻转；底图切换入口迁到画布右下角 `BasemapFab`（112×96 缩略图卡片，`getThumbnail` 取当前底图预览，专注模式隐藏），`MapLibre NavigationControl` 移到右上角，归因按钮 `margin-right: 136px` 让位，`Toaster` 改 `bottom-center`。
+- **顶栏与侧栏控件重构（2026-12-25 阶段 24）**：画布左上角原「任务」「图层」两按钮合并为单个「图层」切换按钮（展开态高亮；再点收起）。侧栏删掉 `TasksPanel` 任务区和各面板自带的重复标题/内层卡片边框，只留单头部 `.sidebar-head`（`图层 | 样式` tab + 图层 tab 下的 `AddMenu`「＋ 添加 ▾」+ 收起 ✕），菜单里合并叠加层 / 专题数据 / 导入本地数据三个入口（`BuiltinMenu.vue` 已删除）；内容区 `LayersPanel` / `StylePanel` 直接铺满侧栏，`layer-footer` 是唯一显示「n 叠加层 · n 数据图层 · n 个要素」的地方，图层行操作按钮改为悬停/选中时浮在右侧不占位。任务管理移到顶栏 `TaskSwitcher.vue`：任务名按钮（附保存状态琥珀点）+ 下拉任务列表；顶栏左侧为品牌 + 分隔线 + 任务下拉，右侧只留幽灵样式 `文件 ▾`，移除保存文字与图层/要素统计，新建任务收进任务弹层。
 
 ### 任务与自动保存
 
-一个任务就是一份自包含的工程快照，用户断续制图时在左侧任务列表里切换继续。
+一个任务就是一份自包含的工程快照，用户在顶栏任务名下拉弹层里切换继续（阶段 24 起不再放侧栏）。
 
 ```
 config.json（schema v10，图源目录 / 视口）
@@ -185,7 +186,7 @@ data_dir/tasks/
 ### 内置专题数据层
 
 ```
-图层面板标题栏「专题 ▾」BuiltinMenu
+侧栏头部「＋ 添加 ▾」→ AddMenu 的「内置专题数据」
   → 点选数据集 → layerStore.addBuiltin(meta)（幂等：已有同 builtinId 层则选中）
   → loadBuiltin(id) 解析打包的 GeoJSON（import raw from '*.geojson?raw'，会话内缓存）
   → addLayer({ builtinId, attribution, color, collection, kinds:['Point'], bbox }) → 压入统一栈顶

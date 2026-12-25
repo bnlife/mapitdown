@@ -50,8 +50,7 @@ function setWidth(v: number[] | undefined) {
 </script>
 
 <template>
-  <div class="panel h-full">
-    <div class="panel-header"><span>样式</span></div>
+  <div class="flex h-full flex-col bg-card">
 
     <div v-if="!layer" class="flex flex-1 items-center justify-center text-sm text-muted-foreground">
       先选择一个图层

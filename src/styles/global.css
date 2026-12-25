@@ -51,38 +51,11 @@
 }
 
 @layer components {
-  .panel {
-    @apply flex flex-col bg-card text-card-foreground border border-border rounded-lg overflow-hidden;
-  }
-  .panel-header {
-    @apply flex h-10 shrink-0 items-center justify-between border-b px-3 text-sm font-medium;
-  }
   .panel-section {
     @apply flex flex-col gap-1.5 p-3 border-b border-border last:border-b-0;
   }
   .panel-label {
     @apply text-xs text-muted-foreground;
-  }
-  .sidebar-item {
-    @apply flex h-8 cursor-pointer items-center justify-between rounded-md px-2 text-sm transition-colors hover:bg-hover;
-  }
-  .sidebar-item-active {
-    @apply bg-accent text-accent-foreground font-medium;
-    box-shadow: inset 2px 0 0 var(--primary);
-  }
-  /* 图源面板：可折叠分区标题吸顶，折叠时箭头转向 */
-  .panel-section-header {
-    @apply sticky top-0 z-30 flex h-9 w-full items-center justify-between gap-2 border-b border-border bg-card px-2 text-left text-xs font-semibold transition-colors hover:bg-hover;
-  }
-  .panel-section-chevron {
-    @apply size-3.5 shrink-0 text-muted-foreground transition-transform;
-  }
-  .panel-section-header[data-state="closed"] .panel-section-chevron {
-    transform: rotate(-90deg);
-  }
-  /* 分类小标题跟随吸顶，停在分区标题下方（h-9 = 36px） */
-  .panel-category-label {
-    @apply sticky top-9 z-20 bg-card px-2 py-1 text-[11px] font-medium tracking-wide text-muted-foreground;
   }
   .zoom-limit {
     @apply shrink-0 rounded px-1 text-[10px] tabular-nums text-muted-foreground;
@@ -207,12 +180,13 @@
   background: var(--accent);
   color: var(--accent-foreground);
 }
-/* 侧栏自带 tab，取代原来的纵向图标条 */
-.panel-tabs {
+/* 侧栏单头部：图层/样式 tab + 添加/收起操作 */
+.sidebar-head {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 2px;
-  height: 36px;
+  height: 40px;
   padding: 0 6px;
   border-bottom: 0.5px solid var(--border);
   background: var(--card);
@@ -244,13 +218,22 @@
   background: var(--card);
   font-size: 12px;
 }
+.canvas-corner-btn-open,
+.canvas-corner-btn-open:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
 
-/* 图层面板里的叠加层入口 */
+/* 侧栏「＋ 添加」按钮 */
 .overlay-add-btn {
   height: 28px;
-  gap: 4px;
-  padding: 0 8px;
-  font-size: 11px;
+  gap: 3px;
+  padding: 0 7px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.overlay-add-btn:hover {
+  color: var(--foreground);
 }
 .overlay-thumb {
   flex: none;
@@ -317,14 +300,7 @@
   color: var(--primary-foreground);
 }
 
-/* 侧栏任务区（上下分区：任务列表在上，图层/样式 tab 在下） */
-.task-section-title {
-  height: 26px;
-  gap: 4px;
-  padding: 0 6px;
-  font-size: 12px;
-  font-weight: 500;
-}
+/* 顶栏任务按钮 + 下拉任务列表 */
 .task-item {
   display: flex;
   align-items: center;
@@ -356,15 +332,21 @@
   border-radius: 50%;
   background: #d97706;
 }
-.task-more-btn {
-  height: 22px;
-  width: 22px;
+.task-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1px;
   opacity: 0;
   transition: opacity 0.12s;
 }
-.task-item:hover .task-more-btn,
-.task-item-active .task-more-btn {
+.task-item:hover .task-row-actions,
+.task-item-active .task-row-actions {
   opacity: 1;
+}
+.task-more-btn {
+  height: 22px;
+  width: 22px;
 }
 .task-inline-input {
   height: 24px;
@@ -375,26 +357,143 @@
   height: 30px;
   gap: 5px;
   padding: 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.task-save-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d97706;
+}
+.task-save-dot-busy {
+  animation: task-save-pulse 1s ease-in-out infinite;
+}
+@keyframes task-save-pulse {
+  50% { opacity: 0.35; }
+}
+.task-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: 288px;
+  max-height: min(60vh, 420px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.16);
+}
+.task-pop-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 4px 10px;
+  border-bottom: 0.5px solid var(--border);
+}
+.task-pop-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 600;
+}
+.task-pop-new {
+  height: 26px;
+  gap: 3px;
+  padding: 0 6px;
+  font-size: 12px;
   color: var(--muted-foreground);
 }
-.task-title-btn:hover {
+.task-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+/* 顶栏品牌与文件菜单按钮 */
+.topbar-brand {
+  flex: none;
+  user-select: none;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+  opacity: 0.75;
+}
+.topbar-file-btn {
+  height: 30px;
+  gap: 3px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.topbar-file-btn:hover {
   color: var(--foreground);
 }
 
-/* 画布左上角入口按钮组（默认收起侧栏时显示「任务」「图层」） */
-.canvas-corner-group {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 10;
+/* 侧栏图层行：操作按钮悬停/选中时浮在右侧，避免常驻占位把名称截断 */
+.layer-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
+  height: 32px;
+  padding: 0 2px;
+  border-radius: 6px;
+  transition: background-color 0.12s;
 }
-.canvas-corner-group .canvas-corner-btn {
-  position: static;
+.layer-row:hover {
+  background: var(--hover);
+}
+.layer-row-active,
+.layer-row-active:hover {
+  background: var(--accent);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+.layer-row-actions {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding-left: 14px;
+  border-radius: 6px;
+  background: linear-gradient(to right, transparent, var(--hover) 12px);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.12s;
+}
+.layer-row:hover .layer-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+.layer-row-active .layer-row-actions {
+  background: linear-gradient(to right, transparent, var(--accent) 12px);
+}
+.layer-opacity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px 8px 28px;
+}
+.layer-footer {
+  flex: none;
+  padding: 8px 12px;
+  border-top: 0.5px solid var(--border);
+  font-size: 11px;
+  color: var(--muted-foreground);
 }
 
 /* 顶栏参考图层快捷开关（chips） */

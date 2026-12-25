@@ -1,17 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Eye, EyeOff, Trash2, ChevronUp, ChevronDown, Crosshair, Upload, Layers3 } from 'lucide-vue-next'
+import { Eye, EyeOff, Trash2, ChevronUp, ChevronDown, Crosshair, Layers3, Shapes } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
-import OverlayMenu from '@/components/map/OverlayMenu.vue'
-import BuiltinMenu from '@/components/map/BuiltinMenu.vue'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Slider } from '@/components/ui/slider'
 import { useLayerStore } from '@/stores/layerStore'
 import { useOverlayStore } from '@/stores/overlayStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { parseKey } from '@/lib/stack'
-import { open } from '@tauri-apps/plugin-dialog'
-import { toast } from 'vue-sonner'
 import { cn } from '@/lib/utils'
 
 const emit = defineEmits<{ (e: 'fit', bbox: [number, number, number, number]): void }>()
@@ -52,20 +48,6 @@ const rows = computed<StackRow[]>(() =>
   }),
 )
 
-async function importHere() {
-  const picked = await open({
-    multiple: true,
-    filters: [{ name: '地理数据', extensions: ['geojson', 'json', 'csv', 'tsv'] }],
-  })
-  if (!picked) return
-  const paths = Array.isArray(picked) ? picked : [picked]
-  const r = await layers.importFiles(paths)
-  toast.success(`已导入 ${r.succeeded} 个图层`, {
-    description: r.failures.length ? `${r.failures.length} 个失败：${r.failures.join('；')}` : undefined,
-  })
-  project.markDirty()
-}
-
 function toggle(row: StackRow) {
   if (row.kind === 'raster') overlays.toggle(row.id)
   else layers.toggle(row.id)
@@ -90,57 +72,44 @@ function onOpacity(row: StackRow, v: unknown) {
 </script>
 
 <template>
-  <div class="panel h-full">
-    <div class="panel-header">
-      <span>图层</span>
-      <div class="flex items-center gap-1">
-        <OverlayMenu />
-        <BuiltinMenu />
-        <Button variant="ghost" size="icon" title="批量导入" @click="importHere">
-          <Upload class="size-4" />
-        </Button>
-      </div>
-    </div>
-
-    <ScrollArea class="flex-1">
-      <div class="flex flex-col gap-1 p-2">
+  <div class="flex h-full flex-col bg-card">
+    <ScrollArea class="min-h-0 flex-1">
+      <div class="flex flex-col gap-0.5 p-2">
         <div v-if="rows.length === 0"
-          class="flex flex-col items-center gap-2 py-10 text-center text-sm text-muted-foreground">
-          <span>还没有图层</span>
-          <Button variant="secondary" size="default" @click="importHere">
-            <Upload class="size-4" /> 批量导入数据
-          </Button>
-          <span class="text-xs">支持 GeoJSON / CSV，可多选</span>
-          <span class="text-xs">点上方「叠加层」加参考瓦片，或「专题」加文物点层</span>
+          class="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
+          <span class="text-sm text-muted-foreground">还没有图层</span>
+          <span class="text-xs leading-relaxed text-muted-foreground">
+            点右上角「添加」叠加参考瓦片、内置专题，或导入 GeoJSON / CSV
+          </span>
         </div>
 
-        <div v-for="row in rows" :key="row.key"
-          :class="cn('rounded-md', row.kind === 'raster' && 'border border-border px-1 py-1')">
-          <div :class="cn('sidebar-item group', row.visible === false && 'opacity-50',
-            row.kind === 'vector' && layers.activeId === row.id && 'sidebar-item-active')"
+        <div v-for="row in rows" :key="row.key" class="layer-group">
+          <div :class="cn('layer-row group', row.kind === 'vector' && 'cursor-pointer',
+            row.visible === false && 'opacity-50',
+            row.kind === 'vector' && layers.activeId === row.id && 'layer-row-active')"
             @click="activate(row)">
-            <div class="flex min-w-0 flex-1 items-center gap-2">
-              <Button variant="ghost" size="icon" class="size-6 shrink-0"
-                :title="row.visible ? '隐藏' : '显示'" @click.stop="toggle(row)">
-                <Eye v-if="row.visible" class="size-3.5" />
-                <EyeOff v-else class="size-3.5" />
-              </Button>
-              <Layers3 v-if="row.kind === 'raster'" class="size-3.5 shrink-0 text-muted-foreground" />
-              <span class="truncate text-sm"
-                :title="row.attribution ? `${row.name} · 数据：${row.attribution}` : row.name">{{ row.name }}</span>
-              <span v-if="row.kind === 'vector'" class="shrink-0 text-xs text-muted-foreground">
-                {{ row.featureCount }}
-              </span>
-            </div>
-            <div class="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100">
+            <Button variant="ghost" size="icon" class="size-6 shrink-0"
+              :title="row.visible ? '隐藏' : '显示'" @click.stop="toggle(row)">
+              <Eye v-if="row.visible" class="size-3.5" />
+              <EyeOff v-else class="size-3.5" />
+            </Button>
+            <Layers3 v-if="row.kind === 'raster'" class="size-3.5 shrink-0 text-muted-foreground" />
+            <Shapes v-else class="size-3.5 shrink-0 text-muted-foreground" />
+            <span class="min-w-0 flex-1 truncate text-[13px]"
+              :title="row.attribution ? `${row.name} · 数据：${row.attribution}` : row.name">{{ row.name }}</span>
+            <span v-if="row.kind === 'vector'"
+              class="shrink-0 pr-1 text-[11px] tabular-nums text-muted-foreground">{{ row.featureCount }}</span>
+            <div class="layer-row-actions">
               <Button v-if="row.bbox" variant="ghost" size="icon" class="size-6" title="缩放到图层"
                 @click.stop="emit('fit', row.bbox!)">
                 <Crosshair class="size-3" />
               </Button>
-              <Button variant="ghost" size="icon" class="size-6" title="上移" @click.stop="project.moveStack(row.key, -1)">
+              <Button variant="ghost" size="icon" class="size-6" title="上移"
+                @click.stop="project.moveStack(row.key, -1)">
                 <ChevronUp class="size-3" />
               </Button>
-              <Button variant="ghost" size="icon" class="size-6" title="下移" @click.stop="project.moveStack(row.key, 1)">
+              <Button variant="ghost" size="icon" class="size-6" title="下移"
+                @click.stop="project.moveStack(row.key, 1)">
                 <ChevronDown class="size-3" />
               </Button>
               <Button variant="ghost" size="icon" class="size-6" title="删除" @click.stop="removeRow(row)">
@@ -148,11 +117,11 @@ function onOpacity(row: StackRow, v: unknown) {
               </Button>
             </div>
           </div>
-          <div v-if="row.kind === 'raster'" class="flex items-center gap-2 px-2 pb-1">
-            <span class="shrink-0 text-xs text-muted-foreground">透明度</span>
+          <div v-if="row.kind === 'raster'" class="layer-opacity">
+            <span class="shrink-0 text-[11px] text-muted-foreground">透明度</span>
             <Slider class="flex-1" :model-value="[Math.round(row.opacity * 100)]" :min="0" :max="100" :step="5"
               @update:model-value="(v: unknown) => onOpacity(row, v)" />
-            <span class="w-8 shrink-0 text-right text-xs text-muted-foreground">
+            <span class="w-8 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
               {{ Math.round(row.opacity * 100) }}%
             </span>
           </div>
@@ -160,7 +129,7 @@ function onOpacity(row: StackRow, v: unknown) {
       </div>
     </ScrollArea>
 
-    <div class="border-t p-2 text-xs text-muted-foreground">
+    <div class="layer-footer">
       {{ overlays.overlays.length }} 叠加层 · {{ layers.layers.length }} 数据图层 · {{ layers.totalFeatures }} 个要素
     </div>
   </div>

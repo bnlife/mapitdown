@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import type { Component } from 'vue'
 import {
-  Ruler, AreaChart, ChevronDown, FolderOpen, Save, Upload, ListTodo, Plus,
+  Ruler, AreaChart, ChevronDown, FolderOpen, Save, Upload,
   FileImage, FileJson, Database, Moon, Sun, Maximize2,
   CircleDot, Spline, Pentagon, Check,
 } from 'lucide-vue-next'
@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import SourceManagerDialog from '@/components/app/SourceManagerDialog.vue'
+import TaskSwitcher from '@/components/app/TaskSwitcher.vue'
 import OverlayChips from '@/components/app/OverlayChips.vue'
 import { useToolStore } from '@/stores/toolStore'
 import { useLayerStore } from '@/stores/layerStore'
@@ -27,7 +28,6 @@ import type { ToolMode } from '@/types'
 
 const emit = defineEmits<{
   (e: 'export-png'): void
-  (e: 'open-tasks'): void
 }>()
 
 const tool = useToolStore()
@@ -108,15 +108,6 @@ async function doImportProject() {
   }
 }
 
-async function doNewTask() {
-  try {
-    await tasks.createTask()
-    toast.success('已新建任务')
-  } catch (e) {
-    toast.error(`新建失败: ${e}`)
-  }
-}
-
 async function doExportGeojson() {
   try {
     const fc = layers.mergedCollection()
@@ -136,15 +127,13 @@ async function doExportGeojson() {
 
 <template>
   <div class="flex h-11 shrink-0 items-center gap-2 border-b bg-card px-3">
-    <span class="mr-1 shrink-0 text-sm font-medium">Maploom</span>
+    <div class="flex shrink-0 items-center gap-2">
+      <span class="topbar-brand" title="Maploom">Maploom</span>
+      <span class="topbar-sep" />
+      <TaskSwitcher />
+    </div>
 
-    <Button variant="ghost" size="default" class="task-title-btn shrink-0"
-      :title="`当前任务：${project.name}（点击打开任务列表）`" @click="emit('open-tasks')">
-      <ListTodo class="size-3.5" />
-      <span class="max-w-[120px] truncate">{{ project.name }}</span>
-    </Button>
-
-    <div class="segmented shrink-0">
+    <div class="segmented ml-1 shrink-0">
       <Tooltip v-for="m in modes" :key="m.mode">
         <TooltipTrigger as-child>
           <Button variant="ghost" size="icon"
@@ -196,22 +185,14 @@ async function doExportGeojson() {
 
     <OverlayChips class="min-w-0" />
 
-    <div class="ml-auto flex shrink-0 items-center gap-2">
-      <span v-if="tasks.saving" class="text-xs text-muted-foreground">保存中…</span>
-      <span v-else-if="project.dirty" class="text-xs text-amber-600">未保存</span>
-      <span class="text-xs text-muted-foreground">{{ layers.layers.length }} 图层 / {{ layers.totalFeatures }} 要素</span>
-
+    <div class="ml-auto flex shrink-0 items-center">
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button variant="secondary" size="default" class="h-8 px-3 text-xs">
-            文件 <ChevronDown class="size-3" />
+          <Button variant="ghost" size="default" class="topbar-file-btn" title="文件与导出">
+            文件 <ChevronDown class="size-3 text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-48">
-          <DropdownMenuItem @select="() => doNewTask()">
-            <Plus class="size-4" /> 新建任务
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
           <DropdownMenuItem @select="() => doImportProject()">
             <FolderOpen class="size-4" /> 导入工程文件
           </DropdownMenuItem>
@@ -232,6 +213,7 @@ async function doExportGeojson() {
           <DropdownMenuItem @select="() => { managerOpen = true }">
             <Database class="size-4" /> 管理图源
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem @select="() => tool.toggleFocus()">
             <Maximize2 class="size-4" /> {{ tool.focusMode ? '退出专注模式' : '专注模式' }}
           </DropdownMenuItem>
