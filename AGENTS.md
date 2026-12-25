@@ -60,6 +60,12 @@ npm run tauri build  # 正式打包（release exe + NSIS 安装包）
 - 安装包是 `currentUser` 模式（无需管理员），装到 `%LOCALAPPDATA%/Maploom`，带 `uninstall.exe`；安装器自动创建桌面与开始菜单快捷方式。
 - 安装版与 dev 版共用 `identifier: com.maploom.app`，因此共用 `%APPDATA%/com.maploom.app/config.json` 与瓦片缓存，重装/升级不丢图源配置和缓存。
 
+### 版本管理（2026-12-25 起）
+
+- 本目录 `C:/Users/叙拉古的城主/maploom` 已是 git 仓库，远端 `origin` = <https://github.com/bnlife/mapitdown>，工作分支 `maploom`（`main` 是旧 mapitdown 项目，不要动）。
+- 每次阶段性改动完成后：`git add -A && git commit -m "…" && git push`，提交信息写清阶段/回滚原因；砍功能前先提交一次，以后回滚能找回版本（阶段 20 气象功能被整套回滚时就没有历史可查，才补建此仓库）。
+- `.gitignore` 已排除 `node_modules/`、`dist/`、`src-tauri/target/`、`src-tauri/gen/schemas/`、`Maploom_*_x64-setup.exe`、`*.miora`；文档 `.progress.md` / `AGENTS.md` / `architecture.md` / `Readme.md` 随代码一起提交。
+
 ## Rust 开发规则（强制）
 
 修改 `src-tauri/` 下任何 `.rs` 文件后，**必须运行 clippy 验证**：`npm run clippy`。
