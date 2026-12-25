@@ -64,12 +64,34 @@ export interface GeoFeature {
 
 export type GeometryKind = 'Point' | 'LineString' | 'Polygon' | 'MultiPoint' | 'MultiLineString' | 'MultiPolygon'
 
-/** 图层样式，按几何类型分别存一份 */
+/** 线型：实线 / 虚线 / 点线 */
+export type DashStyle = 'solid' | 'dashed' | 'dotted'
+
+/**
+ * 图层样式，按几何类型分别存一份。
+ * color / opacity / width 是点、线的主样式，也是旧工程与面的兜底字段；
+ * 面的填充与边线用 fill* / stroke* 单独覆盖（缺省时回退到 color / opacity / width）。
+ */
 export interface LayerStyle {
   color: string
   opacity: number
   width: number
   showLabels: boolean
+  /** 线型（线、面边线） */
+  dash?: DashStyle
+  /** 外描边：在线下面垫一条更宽的纯色线，压住卫星图/旧地图底图 */
+  casing?: boolean
+  /** 外描边颜色（白 / 深），缺省白 */
+  casingColor?: string
+  /** 面：填充色与不透明度 */
+  fillColor?: string
+  fillOpacity?: number
+  /** 面：边线颜色、不透明度、线宽、线型、外描边 */
+  strokeColor?: string
+  strokeOpacity?: number
+  strokeWidth?: number
+  strokeDash?: DashStyle
+  strokeCasing?: boolean
 }
 
 export interface MapLayer {
@@ -131,7 +153,7 @@ export interface TaskList {
   tasks: TaskMeta[]
 }
 
-export type ToolMode = 'pan' | 'point' | 'line' | 'polygon' | 'measure-line' | 'measure-polygon'
+export type ToolMode = 'pan' | 'freehand' | 'point' | 'line' | 'polygon' | 'measure-line' | 'measure-polygon'
 
 export const DEFAULT_STYLE: LayerStyle = {
   color: '#2563eb',

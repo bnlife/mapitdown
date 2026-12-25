@@ -139,6 +139,12 @@
 .maplibregl-canvas {
   outline: none;
 }
+/* 触摸完全由应用自己的双指手势接管：关闭浏览器手势，避免捏合被当成页面缩放而打断指针事件 */
+.maplibregl-map,
+.maplibregl-canvas-container,
+.maplibregl-canvas {
+  touch-action: none;
+}
 /* 比例尺沿用 MapLibre 原生样式（直角、深色下边框），不做圆角/阴影覆盖 */
 
 /* 无层样式优先于 Tailwind 的 layered utility，用于覆盖 Button 自带尺寸 */
@@ -663,3 +669,215 @@
   opacity: 0;
 }
 
+
+/* ===================== 手绘 / 参照磁吸 / 视野锁定 ===================== */
+
+/* 手绘模式光标（笔悬停在画布上时另有笔尖圆环） */
+.freehand-cursor canvas {
+  cursor: crosshair;
+}
+
+/* 笔尖圆环：普通橙 / 吸附参照线变蓝 / 靠近起点可闭合成面时放大变绿 */
+.pen-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 1.5px solid #f59e0b;
+  border-radius: 50%;
+  background: rgb(245 158 11 / 0.12);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.75);
+  pointer-events: none;
+  transition: width 0.1s, height 0.1s, margin 0.1s, border-color 0.1s, background-color 0.1s;
+}
+.pen-ring-snap {
+  border-color: #2563eb;
+  background: rgb(37 99 235 / 0.14);
+}
+.pen-ring-close {
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-color: #16a34a;
+  background: rgb(22 163 74 / 0.18);
+}
+
+/* 手绘提示第二行：未检测到数位板（鼠标仍可绘制，不阻断） */
+.pen-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 540px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, #d97706 38%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, #fef3c7 84%, var(--card));
+  color: #92400e;
+  font-size: 11px;
+  line-height: 1.5;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+}
+.dark .pen-hint {
+  border-color: color-mix(in srgb, #f59e0b 45%, var(--border));
+  background: color-mix(in srgb, #78350f 35%, var(--card));
+  color: #fde68a;
+}
+
+/* 画布右上角控件列（紧接缩放按钮下方）：图钉锁定视野 / 磁铁参照磁吸 */
+.map-controls {
+  position: absolute;
+  top: 76px;
+  right: 10px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.map-ctrl-btn {
+  width: 29px;
+  min-width: 0;
+  height: 29px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.1);
+}
+.map-ctrl-btn:hover {
+  background: var(--card);
+  color: var(--foreground);
+}
+.map-ctrl-btn-active,
+.map-ctrl-btn-active:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.1);
+}
+
+/* 临时诊断面板：笔 / 手指 / 鼠标读数 */
+.pointer-debug {
+  position: absolute;
+  left: 12px;
+  top: 52px;
+  z-index: 14;
+  width: 336px;
+  max-width: calc(100% - 24px);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+.pointer-debug-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--muted-foreground);
+}
+.pointer-debug-close:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+.pointer-debug-body {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--muted);
+  font-family: ui-monospace, Consolas, "Cascadia Mono", monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.pointer-debug-tip {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+/* 样式面板：色块 / 线型分段 / 外描边色 / 数值 */
+.style-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 5px;
+  transition: transform 0.1s, border-color 0.1s;
+}
+.style-swatch:hover {
+  transform: scale(1.12);
+}
+.style-swatch-active {
+  border-color: var(--foreground);
+  transform: scale(1.1);
+}
+.style-value {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.style-seg {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  background: var(--muted);
+}
+.style-seg-item {
+  flex: 1;
+  height: 24px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.style-seg-item:hover {
+  color: var(--foreground);
+}
+.style-seg-item-active,
+.style-seg-item-active:hover {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.style-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0.5px solid var(--border);
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.style-chip:hover {
+  color: var(--foreground);
+}
+.style-chip-active,
+.style-chip-active:hover {
+  border-color: var(--primary);
+  color: var(--foreground);
+  font-weight: 500;
+}
+.style-chip-dot {
+  width: 10px;
+  height: 10px;
+  border: 0.5px solid var(--border);
+  border-radius: 50%;
+}
+.style-divider {
+  height: 1px;
+  margin: 2px 0;
+  background: var(--border);
+}

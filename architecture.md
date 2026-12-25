@@ -14,17 +14,18 @@ src/
 ├── App.vue                  ← 根组件：Toolbar + 侧栏（单头部 tab + 图层/样式内容）+ 画布 + 浮层（底部状态栏已移除）
 ├── components/
 │   ├── app/
-│   │   ├── Toolbar.vue      ← 顶栏：文件菜单（最左）/ 分段绘制模式 / 分段量测（测距、测面积）/ 叠加层图标 chips
+│   │   ├── Toolbar.vue      ← 顶栏：文件菜单（最左）/ 分段绘制模式（手绘、点、线、面）/ 分段量测 / 叠加层图标 chips
 │   │   ├── TasksDialog.vue  ← 任务管理弹窗（文件 → 管理任务）：切换/新建/就地重命名/行内删除确认
 │   │   ├── OverlayChips.vue ← 顶栏叠加层图标开关（chips，常驻展开，悬停 Tooltip 显字）
 │   └── SourceManagerDialog.vue ← 自定义图源 / 缓存统计 / 清空缓存
 │   ├── map/
-│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、测量卡
+│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、手绘采样吸附闭合、自实现双指手势、测量卡
 │   │   ├── LayersPanel.vue  ← 统一图层栈：瓦片叠加层 + 数据图层混合排序（无独立面板头，头部操作在 App.vue 侧栏头）
 │   │   ├── AddMenu.vue      ← 侧栏「＋ 添加」统一入口：叠加层（多选）/ 内置专题数据 / 导入本地数据
 │   │   ├── BasemapFab.vue   ← 画布右下角底图切换控件（当前底图缩略图 + 底图名，点按打开 BasemapPicker）
 │   │   ├── BasemapPicker.vue ← 底图缩略图控件唤出的网格卡片浮层（单选底图）
-│   │   └── StylePanel.vue   ← 活动图层样式：颜色 / 不透明度 / 线宽
+│   │   ├── MapControls.vue  ← 画布右上角控件列（缩放下方）：图钉视野锁定 + 磁铁参照磁吸
+│   │   └── StylePanel.vue   ← 活动图层样式：按几何类型分点/线/面三组（色块、不透明度、线宽/线型、外描边、面填充与边线分离）
 │   ├── ui/                  ← shadcn-vue 组件源码
 │   └── (无 Toolstrip / SourcesPanel，图标条与图源面板已移除)
 ├── stores/
@@ -33,7 +34,7 @@ src/
 │   ├── layerStore.ts        ← 图层集合、批量导入、内置专题层、样式、绘制追加、revision 标记
 │   ├── projectStore.ts      ← 工程名 / 路径 / 视口 / 脏标记 / 统一图层栈
 │   ├── taskStore.ts         ← 任务列表 / 当前任务 / 自动保存（防抖）/ flush / 新建 / 导入 / 重命名 / 删除
-│   └── toolStore.ts         ← 工具模式、暗黑/专注模式、光标、量测文案、草稿坐标
+│   └── toolStore.ts         ← 工具模式、暗黑/专注模式、光标、量测文案、草稿坐标、视野锁定/参照磁吸/笔检测/诊断面板
 ├── bridge/                  ← Tauri invoke 收口层
 │   ├── tiles.ts             ← 图源与瓦片命令
 │   ├── geom.ts              ← 量测命令
@@ -45,6 +46,9 @@ src/
 ├── lib/stack.ts             ← 统一图层栈纯函数（r:/v: 键、排序、reconcile）
 ├── lib/builtin.ts           ← 内置专题数据集注册、bbox、strip/hydrate（任务只存引用）
 ├── lib/labels.ts            ← 标注字段推断 pickLabelProperty（feature 属性 → 名称字段，找不到返回 null）
+├── lib/style.ts             ← 样式解析/默认值：点/线/面样式、线型 dashArray、外描边加宽、geoTypeOf、defaultStyleForKind
+├── lib/snap.ts              ← 参照线网格索引 SnapIndex（nearest / shortestDelta / pointAt / subPath / dedupeXY）
+├── lib/handdraw.ts          ← 手绘笔画：平滑/抽稀、参照段还原 stitchStroke、自动闭合裁剪 resolveClosure
 ├── data/builtin/            ← 内置专题 GeoJSON（heritage-cn-national.geojson：OSM 国保 562 点）
 ├── types/index.ts           ← 全局类型与默认样式/调色板
 └── styles/global.css        ← Tailwind v4 @theme inline + 亮暗双主题 + 语义类
@@ -186,6 +190,33 @@ data_dir/tasks/
 ```
 
 `measureFinished`、`draft` 在 `toolStore`；量测不写入工程，不触发任务保存。
+
+### 手绘、双指手势与视野控制（阶段 28）
+
+```
+顶栏「手绘」→ toolStore.mode = 'freehand'
+  pointerdown(pen/mouse) → ActiveStroke（pointerId / samples / snap 状态）
+    每点：getCoalescedEvents() 按 1.2px 步进 → 若 refSnap 开：SnapIndex.nearest 进 12px 吸 / 出 20px 放
+          → 预览写 __pen source（trail / case / snap / dot / start），rAF 合批
+  空格 / 笔侧键 / 中键 + 拖动 → 自有 pan（map.panBy），不走 MapLibre dragPan
+  pointerup → stitchStroke(samples, snapIndex)：
+       吸附 run 用 SnapIndex.subPath 还原为参照线自身顶点；
+       未吸附 run 平滑 + RDP(0.9px)；最后仅 dedupeXY(0.05)，不再整体抽稀
+    → resolveClosure：首尾相交自动闭合（裁掉闭合外多余线尾）/ 端点吸附（≤12px）/ 开放 / 丢弃
+    → map.unproject → LineString 或闭合 Polygon → layerStore.appendFeature → freehandUndo 压栈
+  Ctrl+Z → 有草稿撤点，否则 undoFreehand()（removeFeature 撤销上一笔）
+  Esc → cancelStroke / 退出；toast 反馈「已自动闭合成面」
+
+双指手势（touch 事件在容器捕获阶段拦截，MapLibre 自带触摸全关）：
+  touchstart 两指 → 记 d0、中点、中点下地理点 MercatorCoordinate、zoom0
+  touchmove → rAF 合并：zoom = clamp(zoom0 + log2(d/d0))，按锚点公式算 center → map.jumpTo({bearing:0,pitch:0})
+  三指 / 中途抬指 → 本轮作废（awaitAllUp），两指全离才开启下一轮；单指触控不做任何地图操作
+```
+
+- **无旋转 / 无俯仰不变量**：`maxPitch: 0`、`dragRotate / pitchWithRotate / touchZoomRotate / touchPitch / keyboard` 全关，罗盘不渲染，`applyViewport` 与 `moveend` 强制 `bearing = pitch = 0`。
+- **视野锁定**：`toolStore.viewLocked` 只改 `applyInteractionState()`（dragPan / scrollZoom / boxZoom / doubleClickZoom），绘制/样式/量测/底图/叠加层不受影响。
+- **钩子归属**：`SnapIndex` 只索引可见矢量层（LineString / Polygon 各环），排除当前可编辑层；索引在 `syncLayers`、`moveend`、`layerStore.activeId`、`load` 时失效重建（按视口外扩 60px 裁剪入网格）。
+- **样式渲染映射**：`src/lib/style.ts` 解析 → `MapCanvas.syncLayers` 生成每个 kind 的 fill/circle 层 + 可选 `-case`（白/深衬底外描边）+ 线层（dash 按线宽缩放），面同时有 fill 与 line 两类层，靠 `filter: ['==', ['geometry-type'], geo]` 分区。
 
 ### 内置专题数据层
 

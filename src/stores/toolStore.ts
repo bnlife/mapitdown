@@ -12,6 +12,15 @@ interface State {
   draft: [number, number][]
   /** 量测是否已完成（完成后结果留在画布上，可拖拽节点微调） */
   measureFinished: boolean
+  /** 图钉：锁定视野（地图不可拖动/缩放/倾斜，但绘制、样式、量测照常），仅本次会话有效 */
+  viewLocked: boolean
+  /** 参照磁吸：手绘时笔尖贴近可见矢量线自动吸附（默认关），仅本次会话有效 */
+  refSnap: boolean
+  /** 本次会话是否收到过数位板笔事件（pointerType === 'pen'）；用于「未检测到数位板」提示 */
+  penSeen: boolean
+  /** 临时诊断：显示笔 / 手指 / 鼠标原始事件读数 */
+  pointerDebug: boolean
+  pointerInfo: string
 }
 
 export const useToolStore = defineStore('tool', {
@@ -23,11 +32,24 @@ export const useToolStore = defineStore('tool', {
     measureText: '',
     draft: [],
     measureFinished: false,
+    viewLocked: false,
+    refSnap: false,
+    penSeen: false,
+    pointerDebug: false,
+    pointerInfo: '',
   }),
 
   getters: {
+    /** 逐点点击类绘制 / 量测（不含手绘） */
     isDrawing(state): boolean {
       return ['point', 'line', 'polygon', 'measure-line', 'measure-polygon'].includes(state.mode)
+    },
+    isFreehand(state): boolean {
+      return state.mode === 'freehand'
+    },
+    /** 任何会落图/量测的模式：用来自动展开侧栏、关闭双击缩放等 */
+    isDrawMode(state): boolean {
+      return state.mode !== 'pan'
     },
     isMeasure(state): boolean {
       return state.mode === 'measure-line' || state.mode === 'measure-polygon'
@@ -70,6 +92,22 @@ export const useToolStore = defineStore('tool', {
     },
     toggleFocus() {
       this.focusMode = !this.focusMode
+    },
+    toggleViewLock() {
+      this.viewLocked = !this.viewLocked
+    },
+    toggleRefSnap() {
+      this.refSnap = !this.refSnap
+    },
+    markPenSeen() {
+      if (!this.penSeen) this.penSeen = true
+    },
+    togglePointerDebug() {
+      this.pointerDebug = !this.pointerDebug
+      if (!this.pointerDebug) this.pointerInfo = ''
+    },
+    setPointerInfo(text: string) {
+      this.pointerInfo = text
     },
   },
 })

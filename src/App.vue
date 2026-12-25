@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import Toolbar from '@/components/app/Toolbar.vue'
 import BasemapPicker from '@/components/map/BasemapPicker.vue'
 import BasemapFab from '@/components/map/BasemapFab.vue'
+import MapControls from '@/components/map/MapControls.vue'
 import MapCanvas from '@/components/map/MapCanvas.vue'
 import AddMenu from '@/components/map/AddMenu.vue'
 import LayersPanel from '@/components/map/LayersPanel.vue'
@@ -137,6 +138,7 @@ onBeforeUnmount(() => {
               :title="sidebarOpen ? '收起图层面板' : '打开图层面板'" @click="sidebarOpen = !sidebarOpen">
               <Layers class="size-3.5" /> 图层
             </Button>
+            <MapControls v-if="!tool.focusMode" />
             <BasemapFab v-if="!tool.focusMode" ref="fab" @open="basemapOpen = true" />
           </div>
         </div>

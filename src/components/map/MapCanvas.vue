@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import maplibregl, { type Map as MlMap, type StyleSpecification } from 'maplibre-gl'
-import { Copy, Trash2, X } from 'lucide-vue-next'
+import maplibregl, { type Map as MlMap, type MercatorCoordinate, type StyleSpecification } from 'maplibre-gl'
+import { Copy, Tablet, Trash2, X } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import { tilesBridge } from '@/bridge/tiles'
 import { geomBridge } from '@/bridge/geom'
@@ -17,8 +17,15 @@ import { bottomUp, parseKey } from '@/lib/stack'
 import { pickLabelProperty } from '@/lib/labels'
 import { computeMeasure, type LngLat, type MeasureInfo } from '@/lib/measure'
 import { formatArea, formatCoord, formatDistance } from '@/lib/utils'
-import type { MapLayer, GeometryKind, LayerStyle, Viewport } from '@/types'
+import type { GeoFeature, MapLayer, GeometryKind, LayerStyle, Viewport } from '@/types'
 import { DEFAULT_STYLE } from '@/types'
+import {
+  CASING_EXTRA, dashArray, geoTypeOf, resolveAreaStyle, resolveLineStyle, resolvePointStyle,
+} from '@/lib/style'
+import { makeRefPath, SnapIndex, type RefPath, type XY } from '@/lib/snap'
+import {
+  resolveClosure, stitchStroke, SNAP_CLOSE_DIST, type SnapAttach, type StrokeSample,
+} from '@/lib/handdraw'
 
 const sourceStore = useSourceStore()
 const overlayStore = useOverlayStore()
@@ -43,6 +50,11 @@ const mapDragging = ref(false)
 const COORD_TIP_FLIP_X = 150
 const COORD_TIP_FLIP_Y = 48
 
+/** 手绘模式的笔尖圆环：Wacom 悬停时跟随笔尖，吸附时变蓝、靠近起点可闭合时变绿放大 */
+const penRingEl = ref<HTMLDivElement | null>(null)
+const ringVisible = ref(false)
+const ringMode = ref<'' | 'snap' | 'close'>('')
+
 const coordTip = computed(() => {
   const p = hoverPoint.value
   const c = toolStore.cursor
@@ -66,6 +78,15 @@ const MEASURE_LAYER_RUBBER = '__measure-rubber'
 const MEASURE_LAYER_POINT = '__measure-point'
 const MEASURE_LAYER_ORDER = [
   MEASURE_LAYER_FILL, MEASURE_LAYER_CASING, MEASURE_LAYER_LINE, MEASURE_LAYER_RUBBER, MEASURE_LAYER_POINT,
+] as const
+const PEN_SOURCE = '__pen'
+const PEN_LAYER_TRAIL = '__pen-trail'
+const PEN_LAYER_CASE = '__pen-case'
+const PEN_LAYER_SNAP = '__pen-snap'
+const PEN_LAYER_DOT = '__pen-dot'
+const PEN_LAYER_START = '__pen-start'
+const PEN_LAYER_ORDER = [
+  PEN_LAYER_TRAIL, PEN_LAYER_CASE, PEN_LAYER_SNAP, PEN_LAYER_DOT, PEN_LAYER_START,
 ] as const
 const OVL_SOURCE_PREFIX = 'ovl-src-'
 const OVL_LAYER_PREFIX = 'ovl-'
@@ -177,15 +198,18 @@ function layerSourceId(l: MapLayer): string {
   return `src-${l.id}`
 }
 
-function paintFor(kind: GeometryKind, style: LayerStyle, type: 'fill' | 'line' | 'circle'): Record<string, unknown> {
-  const s = style ?? DEFAULT_STYLE
-  if (type === 'fill') {
-    return { 'fill-color': s.color, 'fill-opacity': s.opacity, 'fill-outline-color': s.color }
+const LINE_LAYOUT = { 'line-join': 'round', 'line-cap': 'round' } as const
+
+/** 线 / 面边线的 paint：按线型给 line-dasharray，外描边层固定实线。 */
+function strokePaint(color: string, opacity: number, width: number, dash: LayerStyle['dash']): Record<string, unknown> {
+  const paint: Record<string, unknown> = {
+    'line-color': color,
+    'line-opacity': opacity,
+    'line-width': width,
   }
-  if (type === 'circle') {
-    return { 'circle-radius': Math.max(3, s.width + 2), 'circle-color': s.color, 'circle-opacity': s.opacity }
-  }
-  return { 'line-color': s.color, 'line-width': s.width, 'line-opacity': s.opacity }
+  const arr = dashArray(dash)
+  if (arr) paint['line-dasharray'] = arr
+  return paint
 }
 
 /**
@@ -193,9 +217,9 @@ function paintFor(kind: GeometryKind, style: LayerStyle, type: 'fill' | 'line' |
  * 中文由 MapLibre 本地字形绘制（localIdeographFontFamily），不依赖在线 glyph 服务；
  * 点层标注围绕圆点四向自动避让，多边形置于质心，线沿走向排布。
  */
-function labelLayerSpec(base: string, source: string, kind: GeometryKind, prop: string): Record<string, unknown> {
-  const isLine = kind === 'LineString' || kind === 'MultiLineString'
-  const isArea = kind === 'Polygon' || kind === 'MultiPolygon'
+function labelLayerSpec(base: string, source: string, geo: 'Point' | 'LineString' | 'Polygon', prop: string): Record<string, unknown> {
+  const isLine = geo === 'LineString'
+  const isArea = geo === 'Polygon'
   const text = ['to-string', ['coalesce', ['get', prop], '']] as unknown
   const layout: Record<string, unknown> = {
     'text-field': text,
@@ -227,7 +251,7 @@ function labelLayerSpec(base: string, source: string, kind: GeometryKind, prop: 
     id: `${base}-label`,
     type: 'symbol',
     source,
-    filter: ['all', ['==', ['geometry-type'], kind], ['!=', text, '']],
+    filter: ['all', ['==', ['geometry-type'], geo], ['!=', text, '']],
     layout,
     paint: {
       'text-color': '#292524',
@@ -244,6 +268,8 @@ function labelLayerSpec(base: string, source: string, kind: GeometryKind, prop: 
  */
 function syncLayers() {
   if (!map || !mapLoaded) return
+  // 图层数据 / 样式变了，参照磁吸索引下次用时重建（样式改动不会真正影响几何，但重建成本低）
+  invalidateRefIndex()
   const style = map.getStyle()
   // 移除上一轮的自定义图层（草稿层保留）
   for (const l of style.layers ?? []) {
@@ -294,20 +320,60 @@ function syncLayers() {
       ;(map.getSource(sid) as maplibregl.GeoJSONSource).setData(l.collection as never)
     }
     const labelProp = pickLabelProperty(l.collection)
+    const geoFilter = (geo: string) => ['==', ['geometry-type'], geo] as never
     for (const kind of l.kinds) {
       const s = l.styles[kind] ?? DEFAULT_STYLE
       const base = `usr-${l.id}-${kind}`
       if (kind === 'Polygon' || kind === 'MultiPolygon') {
-        map.addLayer({ id: `${base}-fill`, type: 'fill', source: sid, paint: paintFor(kind, s, 'fill') as never })
-        map.addLayer({ id: `${base}-line`, type: 'line', source: sid, paint: paintFor(kind, s, 'line') as never })
+        const a = resolveAreaStyle(s)
+        map.addLayer({
+          id: `${base}-fill`, type: 'fill', source: sid, filter: geoFilter('Polygon'),
+          paint: { 'fill-color': a.fillColor, 'fill-opacity': a.fillOpacity } as never,
+        })
+        if (a.strokeWidth > 0) {
+          // 外描边在彩色边线下面垫一条更宽的纯色线；两者都只用多边形要素
+          if (a.strokeCasing) {
+            map.addLayer({
+              id: `${base}-case`, type: 'line', source: sid, filter: geoFilter('Polygon'), layout: LINE_LAYOUT,
+              paint: strokePaint(a.casingColor, a.strokeOpacity, a.strokeWidth + CASING_EXTRA * 2, 'solid') as never,
+            })
+          }
+          map.addLayer({
+            id: `${base}-line`, type: 'line', source: sid, filter: geoFilter('Polygon'), layout: LINE_LAYOUT,
+            paint: strokePaint(a.strokeColor, a.strokeOpacity, a.strokeWidth, a.strokeDash) as never,
+          })
+        }
       } else if (kind === 'LineString' || kind === 'MultiLineString') {
-        map.addLayer({ id: `${base}-line`, type: 'line', source: sid, paint: paintFor(kind, s, 'line') as never })
+        const p = resolveLineStyle(s)
+        if (p.casing) {
+          map.addLayer({
+            id: `${base}-case`, type: 'line', source: sid, filter: geoFilter('LineString'), layout: LINE_LAYOUT,
+            paint: strokePaint(p.casingColor, p.opacity, p.width + CASING_EXTRA * 2, 'solid') as never,
+          })
+        }
+        map.addLayer({
+          id: `${base}-line`, type: 'line', source: sid, filter: geoFilter('LineString'), layout: LINE_LAYOUT,
+          paint: strokePaint(p.color, p.opacity, p.width, p.dash) as never,
+        })
       } else {
-        map.addLayer({ id: `${base}-circle`, type: 'circle', source: sid, paint: paintFor(kind, s, 'circle') as never })
+        const c = resolvePointStyle(s)
+        map.addLayer({
+          id: `${base}-circle`, type: 'circle', source: sid, filter: geoFilter('Point'),
+          paint: { 'circle-radius': c.radius, 'circle-color': c.color, 'circle-opacity': c.opacity } as never,
+        })
       }
-      // 内置专题层的名称标注固定显示；普通导入图层仅在样式开启 showLabels 时显示
-      if ((s.showLabels || l.builtinId) && labelProp) {
-        map.addLayer(labelLayerSpec(base, sid, kind, labelProp) as never)
+    }
+    // 内置专题层的名称标注固定显示；普通导入图层仅在样式开启 showLabels 时显示。
+    // 同一几何大类（点 / 线 / 面）只生成一层标注，Multi* 已由 geometry-type 归一。
+    if (labelProp) {
+      const labeled = new Set<string>()
+      for (const kind of l.kinds) {
+        const s = l.styles[kind] ?? DEFAULT_STYLE
+        if (!(s.showLabels || l.builtinId)) continue
+        const geo = geoTypeOf(kind)
+        if (labeled.has(geo)) continue
+        labeled.add(geo)
+        map.addLayer(labelLayerSpec(`usr-${l.id}-${geo}`, sid, geo, labelProp) as never)
       }
     }
   }
@@ -317,7 +383,7 @@ function syncLayers() {
 
 function bringDraftToFront() {
   if (!map) return
-  for (const id of [DRAFT_LAYER_LINE, DRAFT_LAYER_POINT, ...MEASURE_LAYER_ORDER]) {
+  for (const id of [DRAFT_LAYER_LINE, DRAFT_LAYER_POINT, ...PEN_LAYER_ORDER, ...MEASURE_LAYER_ORDER]) {
     if (map.getLayer(id)) map.moveLayer(id)
   }
 }
@@ -576,6 +642,8 @@ function syncDraft() {
     measureSrc?.setData(emptyFc() as never)
     clearMeasureMarkers()
     syncDrawDraft()
+    ensurePenLayers()
+    if (!stroke) clearPenPreview()
   }
 }
 
@@ -597,8 +665,713 @@ function scheduleMeasureSync(withLabels: boolean) {
   })
 }
 
+// ===================== 手绘 / 参照磁吸 / 双指手势 / 视野锁定 =====================
+
+interface ActiveStroke {
+  pointerId: number
+  pointerType: string
+  samples: StrokeSample[]
+  lastRawX: number
+  lastRawY: number
+  snapped: boolean
+  snapOn: boolean
+  snapIndex: SnapIndex | null
+  /** 已绘制屏幕长度（px），用于闭合提示 */
+  len: number
+}
+
+const SNAP_ENTER = 12
+const SNAP_LEAVE = 20
+const SAMPLE_STEP = 1.2
+
+let stroke: ActiveStroke | null = null
+let strokeRaf = 0
+let pan: { pointerId: number; lastX: number; lastY: number } | null = null
+let spaceDown = false
+let penActive = false
+let penGuardUntil = 0
+const rawTouches = new Map<number, { x: number; y: number }>()
+const activePointers = new Map<number, string>()
+const debugSeen = { pen: false, touch: false, mouse: false }
+let lastDebugAt = 0
+
+interface TouchGesture {
+  ids: [number, number]
+  d0: number
+  anchor: MercatorCoordinate
+  zoom0: number
+}
+let gesture: TouchGesture | null = null
+let gestureRaf = 0
+let awaitAllUp = false
+
+let refIndex: SnapIndex | null = null
+let refIndexDirty = true
+const freehandUndo: { layerId: string; feature: GeoFeature }[] = []
+
+function invalidateRefIndex() {
+  refIndexDirty = true
+}
+
+/** 粗略判断要素的经纬度范围是否与当前视野（外扩 25%）相交，用于跳过离屏要素。 */
+function featureIntersectsView(coords: unknown, west: number, south: number, east: number, north: number): boolean {
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  const walk = (c: unknown) => {
+    if (!Array.isArray(c)) return
+    if (typeof c[0] === 'number' && typeof c[1] === 'number') {
+      const x = c[0]
+      const y = c[1]
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+      return
+    }
+    for (const item of c) walk(item)
+  }
+  walk(coords)
+  if (!Number.isFinite(minX)) return false
+  return !(maxX < west || minX > east || maxY < south || minY > north)
+}
+
+/**
+ * 参照磁吸索引：把可见矢量图层（线要素 + 多边形边线，排除当前正在绘画的图层）投影到屏幕，
+ * 懒构建并缓存；图层 / 视野 / 当前图层变化时失效。
+ */
+function getRefIndex(): SnapIndex | null {
+  if (!map || !mapLoaded) return null
+  if (!refIndexDirty) return refIndex
+  refIndexDirty = false
+  refIndex = null
+  const active = layerStore.active
+  const excludeId = active && !active.builtinId ? active.id : ''
+  const b = map.getBounds()
+  const lngSpan = Math.max(0.01, b.getEast() - b.getWest())
+  const latSpan = Math.max(0.01, b.getNorth() - b.getSouth())
+  const west = b.getWest() - lngSpan * 0.25
+  const east = b.getEast() + lngSpan * 0.25
+  const south = b.getSouth() - latSpan * 0.25
+  const north = b.getNorth() + latSpan * 0.25
+  const paths: RefPath[] = []
+  const addPath = (coords: unknown, closed: boolean) => {
+    if (!Array.isArray(coords) || coords.length < 2) return
+    const pts: XY[] = []
+    for (const c of coords as unknown[]) {
+      if (!Array.isArray(c) || typeof c[0] !== 'number' || typeof c[1] !== 'number') return
+      if (!Number.isFinite(c[0]) || !Number.isFinite(c[1])) return
+      const p = map!.project([c[0], c[1]] as [number, number])
+      pts.push({ x: p.x, y: p.y })
+    }
+    const rp = makeRefPath(paths.length, pts, closed)
+    if (rp) paths.push(rp)
+  }
+  for (const l of layerStore.layers) {
+    if (!l.visible || l.id === excludeId) continue
+    for (const f of l.collection.features) {
+      const g = f.geometry as { type?: string; coordinates?: unknown } | undefined
+      if (!g || !g.coordinates) continue
+      const type = g.type
+      if (type !== 'LineString' && type !== 'MultiLineString' && type !== 'Polygon' && type !== 'MultiPolygon') continue
+      if (!featureIntersectsView(g.coordinates, west, south, east, north)) continue
+      if (type === 'LineString') addPath(g.coordinates, false)
+      else if (type === 'MultiLineString') for (const part of g.coordinates as unknown[]) addPath(part, false)
+      else if (type === 'Polygon') for (const ring of g.coordinates as unknown[]) addPath(ring, true)
+      else for (const poly of g.coordinates as unknown[]) for (const ring of poly as unknown[]) addPath(ring, true)
+    }
+  }
+  if (!paths.length) return null
+  const el = container.value
+  const w = el?.clientWidth ?? 0
+  const h = el?.clientHeight ?? 0
+  refIndex = new SnapIndex(paths, 24, { minX: -60, minY: -60, maxX: w + 60, maxY: h + 60 })
+  return refIndex
+}
+
+/** 手绘实时预览图层：普通笔迹（橙）、吸附段（蓝 + 白衬底 + 圆点）、起点（绿）。 */
+function ensurePenLayers() {
+  if (!map || !mapLoaded) return
+  if (map.getSource(PEN_SOURCE)) return
+  map.addSource(PEN_SOURCE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } as never })
+  map.addLayer({
+    id: PEN_LAYER_TRAIL, type: 'line', source: PEN_SOURCE,
+    filter: ['==', ['get', 'kind'], 'trail'],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#f59e0b', 'line-width': 2.2, 'line-opacity': 0.95 },
+  })
+  map.addLayer({
+    id: PEN_LAYER_CASE, type: 'line', source: PEN_SOURCE,
+    filter: ['==', ['get', 'kind'], 'snap'],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#ffffff', 'line-width': 6, 'line-opacity': 0.92 },
+  })
+  map.addLayer({
+    id: PEN_LAYER_SNAP, type: 'line', source: PEN_SOURCE,
+    filter: ['==', ['get', 'kind'], 'snap'],
+    layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': '#2563eb', 'line-width': 2.8 },
+  })
+  map.addLayer({
+    id: PEN_LAYER_DOT, type: 'circle', source: PEN_SOURCE,
+    filter: ['==', ['get', 'kind'], 'snapdot'],
+    paint: {
+      'circle-radius': 2.4, 'circle-color': '#2563eb',
+      'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1,
+    },
+  })
+  map.addLayer({
+    id: PEN_LAYER_START, type: 'circle', source: PEN_SOURCE,
+    filter: ['==', ['get', 'kind'], 'start'],
+    paint: {
+      'circle-radius': 4.5, 'circle-color': '#16a34a',
+      'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5,
+    },
+  })
+}
+
+function buildPenFeatures(): Record<string, unknown>[] {
+  const s = stroke
+  if (!s || !map || s.samples.length === 0) return []
+  const toLL = (p: XY) => {
+    const ll = map!.unproject([p.x, p.y])
+    return [ll.lng, ll.lat]
+  }
+  const feats: Record<string, unknown>[] = []
+  const trail = s.samples.map((p) => toLL(p))
+  if (trail.length >= 2) {
+    feats.push({ type: 'Feature', properties: { kind: 'trail' }, geometry: { type: 'LineString', coordinates: trail } })
+  }
+  feats.push({ type: 'Feature', properties: { kind: 'start' }, geometry: { type: 'Point', coordinates: trail[0] } })
+  let i = 0
+  while (i < s.samples.length) {
+    const att = s.samples[i].snap
+    if (!att) {
+      i++
+      continue
+    }
+    const pid = att.pathId
+    let j = i
+    while (j + 1 < s.samples.length) {
+      const nx = s.samples[j + 1].snap
+      if (!nx || nx.pathId !== pid) break
+      j++
+    }
+    if (j > i) {
+      const seg = s.samples.slice(i, j + 1).map((p) => toLL(p))
+      feats.push({ type: 'Feature', properties: { kind: 'snap' }, geometry: { type: 'LineString', coordinates: seg } })
+      const step = Math.max(1, Math.ceil((j - i) / 10))
+      for (let k = i; k <= j; k += step) {
+        feats.push({ type: 'Feature', properties: { kind: 'snapdot' }, geometry: { type: 'Point', coordinates: trail[k] } })
+      }
+      feats.push({ type: 'Feature', properties: { kind: 'snapdot' }, geometry: { type: 'Point', coordinates: trail[j] } })
+    } else {
+      feats.push({ type: 'Feature', properties: { kind: 'snapdot' }, geometry: { type: 'Point', coordinates: trail[i] } })
+    }
+    i = j + 1
+  }
+  return feats
+}
+
+function schedulePenPreview() {
+  if (strokeRaf) return
+  strokeRaf = window.requestAnimationFrame(() => {
+    strokeRaf = 0
+    if (!map || !mapLoaded) return
+    const src = map.getSource(PEN_SOURCE) as maplibregl.GeoJSONSource | undefined
+    if (!src) return
+    src.setData({ type: 'FeatureCollection', features: buildPenFeatures() } as never)
+  })
+}
+
+function clearPenPreview() {
+  if (strokeRaf) {
+    cancelAnimationFrame(strokeRaf)
+    strokeRaf = 0
+  }
+  if (!map) return
+  const src = map.getSource(PEN_SOURCE) as maplibregl.GeoJSONSource | undefined
+  if (src) src.setData({ type: 'FeatureCollection', features: [] } as never)
+}
+
+function notePointer(e: PointerEvent, phase: string) {
+  const type = e.pointerType || 'mouse'
+  if (type === 'pen') debugSeen.pen = true
+  else if (type === 'touch') debugSeen.touch = true
+  else debugSeen.mouse = true
+  if (!toolStore.pointerDebug) return
+  const now = performance.now()
+  if (phase === 'move' && now - lastDebugAt < 120) return
+  lastDebugAt = now
+  let pen = 0
+  let touch = 0
+  let mouse = 0
+  for (const t of activePointers.values()) {
+    if (t === 'pen') pen++
+    else if (t === 'touch') touch++
+    else mouse++
+  }
+  const head = [`最近事件：pointer${phase} · ${type}`]
+  if (type === 'pen') head.push(`button=${e.button} pressure=${(e.pressure ?? 0).toFixed(2)}`)
+  const lines = [
+    head.join(' '),
+    `当前按下：笔 ${pen} · 手指 ${touch} · 鼠标 ${mouse}`,
+    `本次已识别：笔 ${debugSeen.pen ? '✓' : '—'} · 手指 ${debugSeen.touch ? '✓' : '—'} · 鼠标 ${debugSeen.mouse ? '✓' : '—'}`,
+  ]
+  if (debugSeen.pen && debugSeen.touch) lines.push('结论：能区分笔与手指，双指手势可用')
+  else if (debugSeen.pen) lines.push('结论：已识别到笔；请双指碰一下触控区，确认能看到「手指」')
+  else if (debugSeen.touch) lines.push('结论：能收到手指触控，但还没收到笔（悬停或落笔一下）')
+  else lines.push('结论：尚未收到笔或手指事件；若板子已连接，请检查 Wacom 驱动是否启用 Windows Ink')
+  toolStore.setPointerInfo(lines.join('\n'))
+}
+
+/** 更新笔尖圆环（位置 + 状态：普通 / 吸附蓝 / 靠近起点可闭合绿）。 */
+function refreshRing(e: PointerEvent, onCanvas: boolean) {
+  const el = penRingEl.value
+  if (!el || !container.value) {
+    ringVisible.value = false
+    return
+  }
+  if (!toolStore.isFreehand || e.pointerType === 'touch' || !onCanvas) {
+    ringVisible.value = false
+    ringMode.value = ''
+    return
+  }
+  const rect = container.value.getBoundingClientRect()
+  const x = e.clientX - rect.left
+  const y = e.clientY - rect.top
+  el.style.left = `${x}px`
+  el.style.top = `${y}px`
+  ringVisible.value = true
+  let mode: '' | 'snap' | 'close' = ''
+  if (stroke) {
+    if (stroke.snapped) mode = 'snap'
+    else {
+      const first = stroke.samples[0]
+      if (first && stroke.len >= 30 && Math.hypot(x - first.x, y - first.y) <= SNAP_CLOSE_DIST) mode = 'close'
+    }
+  } else if (toolStore.refSnap && !e.altKey) {
+    const idx = getRefIndex()
+    if (idx && idx.nearest(x, y, SNAP_ENTER)) mode = 'snap'
+  }
+  if (ringMode.value !== mode) ringMode.value = mode
+}
+
+function pushStrokePoint(cx: number, cy: number, altKey: boolean, force = false): boolean {
+  const s = stroke
+  if (!s) return false
+  if (!force && Math.hypot(cx - s.lastRawX, cy - s.lastRawY) < SAMPLE_STEP) return false
+  s.lastRawX = cx
+  s.lastRawY = cy
+  let px = cx
+  let py = cy
+  let attach: SnapAttach | null = null
+  if (s.snapOn && s.snapIndex && !altKey) {
+    const hit = s.snapIndex.nearest(cx, cy, s.snapped ? SNAP_LEAVE : SNAP_ENTER)
+    if (hit) {
+      px = hit.x
+      py = hit.y
+      attach = { pathId: hit.pathId, s: hit.s }
+      s.snapped = true
+    } else {
+      s.snapped = false
+    }
+  } else {
+    s.snapped = false
+  }
+  const last = s.samples[s.samples.length - 1]
+  if (last) {
+    if (!attach && !last.snap && Math.hypot(px - last.x, py - last.y) < 0.8 && !force) return false
+    s.len += Math.hypot(px - last.x, py - last.y)
+  }
+  s.samples.push({ x: px, y: py, snap: attach })
+  return true
+}
+
+function startStroke(e: PointerEvent) {
+  if (!map || !mapLoaded || !container.value) return
+  const rect = container.value.getBoundingClientRect()
+  const snapOn = toolStore.refSnap
+  stroke = {
+    pointerId: e.pointerId,
+    pointerType: e.pointerType,
+    samples: [],
+    lastRawX: -1e9,
+    lastRawY: -1e9,
+    snapped: false,
+    snapOn,
+    snapIndex: snapOn ? getRefIndex() : null,
+    len: 0,
+  }
+  pushStrokePoint(e.clientX - rect.left, e.clientY - rect.top, e.altKey, true)
+  ringMode.value = stroke.snapped ? 'snap' : ''
+  schedulePenPreview()
+}
+
+function cancelStroke() {
+  if (!stroke) return
+  stroke = null
+  ringMode.value = ''
+  clearPenPreview()
+}
+
+/** 松手判定：抽稀/磁吸替换 → 首尾相交裁尾闭合 / 端点吸附闭合 → 落成面或线。 */
+function finishStroke() {
+  const s = stroke
+  stroke = null
+  ringMode.value = ''
+  if (!map || !s) {
+    clearPenPreview()
+    return
+  }
+  const stitched = stitchStroke(s.samples, s.snapIndex)
+  const res = resolveClosure(stitched)
+  if (res.kind === 'discard') {
+    clearPenPreview()
+    return
+  }
+  const pts = res.kind === 'open' ? res.pts : res.loop
+  const coords: [number, number][] = []
+  for (const p of pts) {
+    const ll = map.unproject([p.x, p.y])
+    if (!Number.isFinite(ll.lng) || !Number.isFinite(ll.lat)) continue
+    coords.push([ll.lng, ll.lat])
+  }
+  if (coords.length < (res.kind === 'open' ? 2 : 3)) {
+    clearPenPreview()
+    return
+  }
+  const serial = layerStore.totalFeatures + 1
+  let feature: GeoFeature
+  if (res.kind === 'open') {
+    feature = {
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: coords },
+      properties: { name: `线 ${serial}`, drawn: 'freehand' },
+    }
+  } else {
+    const ring = [...coords, [coords[0][0], coords[0][1]] as [number, number]]
+    feature = {
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: [ring] },
+      properties: { name: `面 ${serial}`, drawn: 'freehand', closed: res.kind },
+    }
+  }
+  layerStore.appendFeature(feature)
+  freehandUndo.push({ layerId: layerStore.activeId, feature })
+  if (freehandUndo.length > 100) freehandUndo.shift()
+  if (res.kind === 'loop' && Math.max(res.trimmedHead, res.trimmedTail) >= 6) {
+    toast.success('已自动闭合成面', { description: '首尾相交处闭合，多余笔头笔尾已裁掉 · Ctrl+Z 撤销' })
+  }
+  clearPenPreview()
+}
+
+function undoFreehand(): boolean {
+  while (freehandUndo.length) {
+    const u = freehandUndo.pop()!
+    if (layerStore.removeFeature(u.layerId, u.feature)) {
+      toast('已撤销上一笔', { duration: 1500 })
+      return true
+    }
+  }
+  return false
+}
+
+// ---- 自定义平移（手绘模式下空格/笔侧键/中键拖动，替代被禁用的 MapLibre 拖拽） ----
+
+function startPan(e: PointerEvent) {
+  if (!map || toolStore.viewLocked) return
+  pan = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY }
+  map.getCanvas().style.cursor = 'grabbing'
+  emit('interact')
+}
+
+function stopPan() {
+  if (!pan) return
+  pan = null
+  if (map) map.getCanvas().style.cursor = ''
+}
+
+function movePan(e: PointerEvent) {
+  if (!pan || !map || e.pointerId !== pan.pointerId) return
+  const dx = e.clientX - pan.lastX
+  const dy = e.clientY - pan.lastY
+  pan.lastX = e.clientX
+  pan.lastY = e.clientY
+  if (dx || dy) map.panBy([-dx, -dy], { duration: 0 })
+}
+
+function endPan(e: PointerEvent) {
+  if (pan && e.pointerId === pan.pointerId) stopPan()
+}
+
+// ---- 双指手势（仅触摸）：双指捏合缩放 + 双指平移，统一用锚点公式保证不漂移；不旋转、不倾斜 ----
+
+function canvasPoint(e: { clientX: number; clientY: number }): XY {
+  const rect = container.value!.getBoundingClientRect()
+  return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+}
+
+function startGesture() {
+  if (!map || rawTouches.size !== 2) return
+  const entries = [...rawTouches.entries()]
+  const [ida, pa] = entries[0]
+  const [idb, pb] = entries[1]
+  const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 }
+  const d0 = Math.max(1, Math.hypot(pa.x - pb.x, pa.y - pb.y))
+  const ll = map.unproject([mid.x, mid.y])
+  gesture = {
+    ids: [ida, idb],
+    d0,
+    anchor: maplibregl.MercatorCoordinate.fromLngLat([ll.lng, ll.lat]),
+    zoom0: map.getZoom(),
+  }
+  emit('interact')
+}
+
+function cancelGesture() {
+  if (gestureRaf) {
+    cancelAnimationFrame(gestureRaf)
+    gestureRaf = 0
+  }
+  gesture = null
+}
+
+function scheduleGestureApply() {
+  if (gestureRaf) return
+  gestureRaf = window.requestAnimationFrame(() => {
+    gestureRaf = 0
+    applyGesture()
+  })
+}
+
+function applyGesture() {
+  if (!map || !gesture || !container.value) return
+  if (toolStore.viewLocked) {
+    cancelGesture()
+    return
+  }
+  const pa = rawTouches.get(gesture.ids[0])
+  const pb = rawTouches.get(gesture.ids[1])
+  if (!pa || !pb) return
+  const d = Math.hypot(pa.x - pb.x, pa.y - pb.y)
+  const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 }
+  const z = Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), gesture.zoom0 + Math.log2(Math.max(d, 2) / gesture.d0)))
+  const w = container.value.clientWidth
+  const h = container.value.clientHeight
+  // 让手势开始时两指中点下的地理点，始终留在当前两指中点正下方（缩放与平移共用同一公式）
+  const world = 512 * Math.pow(2, z)
+  const wx = gesture.anchor.x - (mid.x - w / 2) / world
+  const wy = gesture.anchor.y - (mid.y - h / 2) / world
+  const center = new maplibregl.MercatorCoordinate(wx, wy).toLngLat()
+  map.jumpTo({ center: [center.lng, center.lat], zoom: z, bearing: 0, pitch: 0 })
+}
+
+function onTouchDown(e: PointerEvent) {
+  if (!container.value) return
+  rawTouches.set(e.pointerId, canvasPoint(e))
+  if (penActive || performance.now() < penGuardUntil) {
+    awaitAllUp = true
+    cancelGesture()
+    return
+  }
+  if (rawTouches.size === 1) return
+  if (rawTouches.size === 2) {
+    if (awaitAllUp || toolStore.viewLocked) return
+    startGesture()
+  } else {
+    cancelGesture()
+    awaitAllUp = true
+  }
+}
+
+function onTouchEnd(e: PointerEvent) {
+  rawTouches.delete(e.pointerId)
+  if (gesture && (e.pointerId === gesture.ids[0] || e.pointerId === gesture.ids[1])) cancelGesture()
+  if (rawTouches.size === 0) awaitAllUp = false
+}
+
+// ---- DOM 事件（统一用 Pointer Events；触屏只走双指手势，绝不画线 / 落点） ----
+
+function blockTouch(e: TouchEvent) {
+  // 在容器捕获阶段截住触摸事件，不让 MapLibre 自带的单指平移 / 双指捏合 / 双击缩放介入
+  e.stopPropagation()
+  if (e.cancelable) e.preventDefault()
+}
+
+function onContextMenu(e: MouseEvent) {
+  // 手绘模式下笔侧键 / 右键拖动用于平移，屏蔽弹出菜单
+  if (toolStore.isFreehand) e.preventDefault()
+}
+
+function onPointerDown(e: PointerEvent) {
+  activePointers.set(e.pointerId, e.pointerType || 'mouse')
+  notePointer(e, 'down')
+  if (e.pointerType === 'pen') {
+    penActive = true
+    penGuardUntil = performance.now() + 350
+    toolStore.markPenSeen()
+    cancelGesture()
+  }
+  if (e.pointerType === 'touch') {
+    onTouchDown(e)
+    return
+  }
+  if (!toolStore.isFreehand || !map || !mapLoaded) return
+  const panIntent = spaceDown || (e.pointerType === 'pen' && e.button !== 0) || e.button === 1
+  if (panIntent) {
+    if (toolStore.viewLocked) return
+    e.preventDefault()
+    startPan(e)
+    return
+  }
+  if (e.button !== 0) return
+  e.preventDefault()
+  startStroke(e)
+}
+
+function onWindowPointerMove(e: PointerEvent) {
+  if (e.pointerType === 'pen') toolStore.markPenSeen()
+  notePointer(e, 'move')
+  if (e.pointerType === 'touch') {
+    if (rawTouches.has(e.pointerId)) rawTouches.set(e.pointerId, canvasPoint(e))
+    if (gesture && (e.pointerId === gesture.ids[0] || e.pointerId === gesture.ids[1])) scheduleGestureApply()
+    return
+  }
+  if (pan && e.pointerId === pan.pointerId) {
+    movePan(e)
+    refreshRing(e, false)
+    return
+  }
+  if (stroke && e.pointerId === stroke.pointerId && container.value && map) {
+    const rect = container.value.getBoundingClientRect()
+    const list = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
+    const evs = list && list.length ? list : [e]
+    let changed = false
+    for (const ev of evs) {
+      if (pushStrokePoint(ev.clientX - rect.left, ev.clientY - rect.top, ev.altKey)) changed = true
+    }
+    if (changed) schedulePenPreview()
+  }
+  refreshRing(e, e.target === map?.getCanvas())
+}
+
+function onWindowPointerUp(e: PointerEvent) {
+  activePointers.delete(e.pointerId)
+  notePointer(e, 'up')
+  if (e.pointerType === 'pen') {
+    penActive = false
+    penGuardUntil = performance.now() + 350
+  }
+  if (e.pointerType === 'touch') {
+    onTouchEnd(e)
+    return
+  }
+  if (stroke && e.pointerId === stroke.pointerId) finishStroke()
+  if (pan && e.pointerId === pan.pointerId) stopPan()
+}
+
+function onWindowPointerCancel(e: PointerEvent) {
+  activePointers.delete(e.pointerId)
+  notePointer(e, 'cancel')
+  if (e.pointerType === 'pen') {
+    penActive = false
+    penGuardUntil = performance.now() + 350
+  }
+  if (e.pointerType === 'touch') {
+    onTouchEnd(e)
+    return
+  }
+  if (stroke && e.pointerId === stroke.pointerId) cancelStroke()
+  if (pan && e.pointerId === pan.pointerId) stopPan()
+}
+
+function onHostPointerLeave(e: PointerEvent) {
+  if (e.pointerType === 'touch') return
+  if (!stroke) {
+    ringVisible.value = false
+    ringMode.value = ''
+  }
+}
+
+function bindPointerEvents() {
+  const el = container.value
+  if (!el) return
+  el.addEventListener('touchstart', blockTouch, { capture: true, passive: false })
+  el.addEventListener('touchmove', blockTouch, { capture: true, passive: false })
+  el.addEventListener('touchend', blockTouch, { capture: true, passive: false })
+  el.addEventListener('touchcancel', blockTouch, { capture: true, passive: false })
+  el.addEventListener('pointerdown', onPointerDown, { passive: false })
+  el.addEventListener('pointerleave', onHostPointerLeave)
+  el.addEventListener('contextmenu', onContextMenu)
+  window.addEventListener('pointermove', onWindowPointerMove, { passive: false })
+  window.addEventListener('pointerup', onWindowPointerUp)
+  window.addEventListener('pointercancel', onWindowPointerCancel)
+}
+
+function unbindPointerEvents() {
+  const el = container.value
+  if (!el) return
+  el.removeEventListener('touchstart', blockTouch, { capture: true })
+  el.removeEventListener('touchmove', blockTouch, { capture: true })
+  el.removeEventListener('touchend', blockTouch, { capture: true })
+  el.removeEventListener('touchcancel', blockTouch, { capture: true })
+  el.removeEventListener('pointerdown', onPointerDown)
+  el.removeEventListener('pointerleave', onHostPointerLeave)
+  el.removeEventListener('contextmenu', onContextMenu)
+  window.removeEventListener('pointermove', onWindowPointerMove)
+  window.removeEventListener('pointerup', onWindowPointerUp)
+  window.removeEventListener('pointercancel', onWindowPointerCancel)
+}
+
+function onWindowBlur() {
+  cancelVertexDrag()
+  cancelStroke()
+  stopPan()
+  cancelGesture()
+  rawTouches.clear()
+  activePointers.clear()
+  awaitAllUp = false
+  spaceDown = false
+  penActive = false
+  ringVisible.value = false
+  ringMode.value = ''
+}
+
+/** 按当前模式 / 视野锁定状态同步地图交互开关与光标。 */
+function applyInteractionState() {
+  if (!map) return
+  const locked = toolStore.viewLocked
+  const freehand = toolStore.isFreehand
+  if (locked || freehand) map.dragPan.disable()
+  else map.dragPan.enable()
+  if (locked) {
+    map.scrollZoom.disable()
+    map.boxZoom.disable()
+    map.doubleClickZoom.disable()
+    cancelGesture()
+    stopPan()
+  } else {
+    map.scrollZoom.enable()
+    // 手绘时禁用 Shift 框选缩放，避免与落笔操作抢鼠标
+    if (freehand) map.boxZoom.disable()
+    else map.boxZoom.enable()
+    if (toolStore.isDrawMode) map.doubleClickZoom.disable()
+    else map.doubleClickZoom.enable()
+  }
+  if (!freehand) {
+    ringVisible.value = false
+    ringMode.value = ''
+  }
+}
+
 function rebuildMap() {
   if (!container.value) return
+  cancelStroke()
+  stopPan()
+  cancelGesture()
+  invalidateRefIndex()
   mapLoaded = false
   hoverPoint.value = null
   mapDragging.value = false
@@ -613,20 +1386,29 @@ function rebuildMap() {
     style: buildStyle(),
     center: projectStore.viewport.center,
     zoom: projectStore.viewport.zoom,
-    bearing: projectStore.viewport.bearing ?? 0,
-    pitch: projectStore.viewport.pitch ?? 0,
+    // 本项目按正北、俯视平面图使用：彻底禁用旋转与倾斜，视口永远保持 bearing/pitch = 0
+    bearing: 0,
+    pitch: 0,
+    maxPitch: 0,
+    dragRotate: false,
+    pitchWithRotate: false,
+    touchZoomRotate: false,
+    touchPitch: false,
+    keyboard: false,
     // 右下角不再显示地图库自带的版权署名控件（用户要求删除该信息点，保持画布干净）
     attributionControl: false,
-    doubleClickZoom: !toolStore.isDrawing,
+    doubleClickZoom: !toolStore.isDrawMode,
     // PNG 导出需要保留绘图缓冲区，否则 toDataURL 会得到空白
     canvasContextAttributes: { preserveDrawingBuffer: true },
   })
-  // 导航控件放右上角，把右下角让给底图切换控件
-  map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'top-right')
+  // 导航控件放右上角（只留 + / −，罗盘已去掉）；图钉与参照磁吸在 MapControls 里接在下面
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 120, unit: 'metric' }), 'bottom-left')
+  applyInteractionState()
 
   map.on('load', () => {
     mapLoaded = true
+    invalidateRefIndex()
     syncLayers()
   })
   map.on('mousemove', (e) => {
@@ -657,18 +1439,21 @@ function rebuildMap() {
     hoverPoint.value = null
     emit('interact')
   })
-  // 滚轮缩放（含触控板/双指）也通知外层把底图缩略卡收成小控件
-  map.on('wheel', () => emit('interact'))
+  // 滚轮缩放（含触控板/双指）也通知外层把底图缩略卡收成小控件；锁定时不再响应
+  map.on('wheel', () => {
+    if (!toolStore.viewLocked) emit('interact')
+  })
   map.on('dragend', () => {
     mapDragging.value = false
+    invalidateRefIndex()
   })
   map.on('moveend', () => {
     if (!map) return
     const c = map.getCenter()
     projectStore.setViewport({
-      center: [c.lng, c.lat], zoom: map.getZoom(),
-      bearing: map.getBearing(), pitch: map.getPitch(),
+      center: [c.lng, c.lat], zoom: map.getZoom(), bearing: 0, pitch: 0,
     })
+    invalidateRefIndex()
   })
   map.on('click', onMapClick)
   map.on('dblclick', (e) => {
@@ -873,8 +1658,8 @@ function applyViewport(v: Viewport) {
   map.jumpTo({
     center: v.center,
     zoom: v.zoom,
-    bearing: v.bearing ?? 0,
-    pitch: v.pitch ?? 0,
+    bearing: 0,
+    pitch: 0,
   })
 }
 
@@ -892,21 +1677,28 @@ defineExpose({ rebuildMap, fitToLayer, fitBbox, applyViewport, exportPng, syncLa
 
 onMounted(async () => {
   ensureProtocol()
+  bindPointerEvents()
   await Promise.all([sourceStore.load(), projectStore.init()])
   await taskStore.init()
   rebuildMap()
   window.addEventListener('keydown', onKey)
+  window.addEventListener('keyup', onKeyUp)
   window.addEventListener('mouseup', onWindowMouseUp)
-  window.addEventListener('blur', cancelVertexDrag)
+  window.addEventListener('blur', onWindowBlur)
 })
 
 onBeforeUnmount(() => {
+  unbindPointerEvents()
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('keyup', onKeyUp)
   window.removeEventListener('mouseup', onWindowMouseUp)
-  window.removeEventListener('blur', cancelVertexDrag)
+  window.removeEventListener('blur', onWindowBlur)
   if (rebuildTimer) clearTimeout(rebuildTimer)
   if (syncTimer) clearTimeout(syncTimer)
   if (measureRaf) cancelAnimationFrame(measureRaf)
+  cancelStroke()
+  cancelGesture()
+  stopPan()
   clearMeasureMarkers()
   if (map) map.remove()
 })
@@ -920,8 +1712,18 @@ function isEditableTarget(target: EventTarget | null): boolean {
 function onKey(e: KeyboardEvent) {
   // 焦点在输入框（任务重命名等）时不抢键
   if (isEditableTarget(e.target)) return
+  if (e.code === 'Space' && toolStore.isFreehand) {
+    // 手绘模式：按住空格 + 拖动 = 临时平移地图（笔侧键/中键同样可平移）
+    if (!e.repeat) {
+      spaceDown = true
+      e.preventDefault()
+    }
+    return
+  }
   if (e.key === 'Escape') {
     cancelVertexDrag()
+    cancelStroke()
+    stopPan()
     toolStore.clearDraft()
     syncDraft()
     toolStore.setMode('pan')
@@ -934,11 +1736,20 @@ function onKey(e: KeyboardEvent) {
       e.preventDefault()
       undoPoint()
     }
-  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && toolStore.draft.length) {
-    if (toolStore.isMeasure && toolStore.measureFinished) return
-    e.preventDefault()
-    undoPoint()
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+    if (toolStore.draft.length) {
+      if (toolStore.isMeasure && toolStore.measureFinished) return
+      e.preventDefault()
+      undoPoint()
+    } else if (freehandUndo.length && !toolStore.isDrawing && !stroke) {
+      e.preventDefault()
+      undoFreehand()
+    }
   }
+}
+
+function onKeyUp(e: KeyboardEvent) {
+  if (e.code === 'Space') spaceDown = false
 }
 
 /** 图层同步与底图重建各用独立定时器，避免互相取消导致底图留在旧源。 */
@@ -962,9 +1773,15 @@ watch(() => toolStore.cursor, () => {
 
 watch(() => toolStore.mode, () => {
   cancelVertexDrag()
+  cancelStroke()
+  stopPan()
+  cancelGesture()
   if (map) map.getCanvas().style.cursor = ''
+  applyInteractionState()
   syncDraft()
 })
+watch(() => toolStore.viewLocked, () => applyInteractionState())
+watch(() => layerStore.activeId, () => invalidateRefIndex())
 watch(() => toolStore.measureFinished, () => syncDraft())
 watch(() => toolStore.draft.length, () => syncDraft())
 // 底图切换 → 重建地图（视口与图层栈由 store 恢复）
@@ -977,11 +1794,8 @@ watch(() => sourceStore.activeId, () => {
 watch(() => layerStore.revision, scheduleSync)
 watch(() => overlayStore.revision, scheduleSync)
 watch(() => projectStore.stack.join('|'), scheduleSync)
-// 进入/退出绘制时切换双击缩放，避免双击完成时地图被放大
+// 离开逐点绘制/量测时收掉可能残留的顶点拖拽（双击缩放等交互开关由 applyInteractionState 统一处理）
 watch(() => toolStore.isDrawing, (drawing) => {
-  if (!map) return
-  if (drawing) map.doubleClickZoom.disable()
-  else map.doubleClickZoom.enable()
   if (!drawing) cancelVertexDrag()
 })
 // 切换/新建/导入任务 → 应用新视口并同步图层（底图变化由 activeId 监听触发重建）
@@ -996,7 +1810,8 @@ const ready = computed(() => !!sourceStore.active)
 
 <template>
   <div class="relative h-full w-full bg-muted">
-    <div ref="container" :class="['h-full w-full', toolStore.isMeasure && 'measure-cursor']" />
+    <div ref="container"
+      :class="['h-full w-full', toolStore.isMeasure && 'measure-cursor', toolStore.isFreehand && 'freehand-cursor']" />
     <div v-if="!ready" class="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
       正在初始化图源…
     </div>
@@ -1007,6 +1822,35 @@ const ready = computed(() => !!sourceStore.active)
       <template v-else>
         单击加点 · 双击/回车完成 · Esc 取消<span v-if="toolStore.measureText"> · {{ toolStore.measureText }}</span>
       </template>
+    </div>
+
+    <!-- 手绘模式提示：操作说明 + 未检测到数位板时的提醒（鼠标也能画，不阻断操作） -->
+    <div v-if="toolStore.isFreehand"
+      class="pointer-events-none absolute left-1/2 top-3 z-10 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-col items-center gap-1.5">
+      <div class="rounded-md border bg-card px-3 py-1.5 text-center text-xs shadow-sm">
+        笔或鼠标按住拖动画线，首尾相交自动闭合成面 · 空格/笔侧键拖动平移 · Ctrl+Z 撤销上一笔 · Esc 退出<span
+          v-if="toolStore.refSnap"> · 参照磁吸已开（Alt 临时不吸）</span>
+      </div>
+      <div v-if="!toolStore.penSeen" class="pen-hint">
+        <Tablet class="size-3.5 shrink-0" />
+        <span>未检测到数位板：现在可用鼠标手绘；若数位板已连接仍见此提示，请检查 Wacom 驱动是否启用 Windows Ink（可在「文件 → 笔/手指检测」查看）</span>
+      </div>
+    </div>
+
+    <!-- 手绘笔尖圆环：笔悬停时跟随笔尖；吸附参照线变蓝，靠近起点可闭合成面时变大变绿 -->
+    <div v-show="ringVisible" ref="penRingEl"
+      :class="['pen-ring', ringMode === 'snap' && 'pen-ring-snap', ringMode === 'close' && 'pen-ring-close']" />
+
+    <!-- 临时诊断：笔 / 手指 / 鼠标原始指针读数（文件菜单开启，确认数位板驱动是否按原生方式上报） -->
+    <div v-if="toolStore.pointerDebug" class="pointer-debug">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-medium">笔 / 手指检测（临时）</span>
+        <button type="button" class="pointer-debug-close" title="关闭" @click="toolStore.togglePointerDebug()">
+          <X class="size-3.5" />
+        </button>
+      </div>
+      <pre class="pointer-debug-body">{{ toolStore.pointerInfo || '把笔悬停或触碰画布、单指碰一下、双指捏合/平移一下…这里会实时显示收到的指针类型与同时触点数。' }}</pre>
+      <div class="pointer-debug-tip">双指应显示「手指 2」；若笔显示成 mouse，说明 Wacom 驱动把笔设成了鼠标模拟。用完可在「文件」菜单关闭。</div>
     </div>
 
     <!-- 量测卡片：进行中可撤销/完成/取消；完成后保留结果，可复制/清除并可拖动节点微调 -->

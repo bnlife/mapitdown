@@ -4,8 +4,9 @@ import { log } from '@/bridge/log'
 import { vectorKey } from '@/lib/stack'
 import { useProjectStore } from './projectStore'
 import { collectionBbox, loadBuiltin, type BuiltinDataset } from '@/lib/builtin'
-import type { FeatureCollection, GeometryKind, LayerStyle, MapLayer } from '@/types'
+import type { FeatureCollection, GeoFeature, GeometryKind, LayerStyle, MapLayer } from '@/types'
 import { COLOR_PALETTE, DEFAULT_STYLE } from '@/types'
+import { defaultStyleForKind } from '@/lib/style'
 
 let seq = 0
 function nextId(): string {
@@ -15,12 +16,8 @@ function nextId(): string {
 function defaultStyles(kinds: GeometryKind[], firstColor?: string): Record<string, LayerStyle> {
   const out: Record<string, LayerStyle> = {}
   kinds.forEach((k, i) => {
-    const isArea = k === 'Polygon' || k === 'MultiPolygon'
-    out[k] = {
-      ...DEFAULT_STYLE,
-      color: i === 0 && firstColor ? firstColor : COLOR_PALETTE[i % COLOR_PALETTE.length],
-      opacity: isArea ? 0.4 : 0.9,
-    }
+    const color = i === 0 && firstColor ? firstColor : COLOR_PALETTE[i % COLOR_PALETTE.length]
+    out[k] = defaultStyleForKind(k, color)
   })
   return out
 }
@@ -31,6 +28,8 @@ interface State {
   importing: boolean
   /** 递增标记：地图画布监听此值以重建 source/layer */
   revision: number
+  /** 最近一次绘制落下的几何类型，样式面板据此自动定位到对应分组 */
+  lastAppendedKind: GeometryKind | ''
 }
 
 export const useLayerStore = defineStore('layer', {
@@ -39,6 +38,7 @@ export const useLayerStore = defineStore('layer', {
     activeId: '',
     importing: false,
     revision: 0,
+    lastAppendedKind: '',
   }),
 
   getters: {
@@ -188,18 +188,33 @@ export const useLayerStore = defineStore('layer', {
       layer.collection.features.push(feature)
       const kind = feature.geometry?.type as GeometryKind
       if (kind && !layer.kinds.includes(kind)) {
+        const color = COLOR_PALETTE[layer.kinds.length % COLOR_PALETTE.length]
         layer.kinds.push(kind)
-        layer.styles[kind] = { ...DEFAULT_STYLE, color: COLOR_PALETTE[layer.kinds.length % COLOR_PALETTE.length] }
+        layer.styles[kind] = defaultStyleForKind(kind, color)
       }
+      this.lastAppendedKind = kind ?? ''
       this.revision++
       // 绘制落下的要素要触发工程自动保存
       useProjectStore().markDirty()
+    },
+
+    /** 按对象身份移除一个要素（手绘撤销用）；找不到返回 false。 */
+    removeFeature(layerId: string, feature: GeoFeature): boolean {
+      const l = this.layers.find((x) => x.id === layerId)
+      if (!l) return false
+      const i = l.collection.features.indexOf(feature)
+      if (i < 0) return false
+      l.collection.features.splice(i, 1)
+      this.revision++
+      useProjectStore().markDirty()
+      return true
     },
 
     /** 从工程文件恢复图层状态。栈顺序由调用方设置。 */
     restore(layers: MapLayer[]) {
       this.layers = layers.map((l) => ({ ...l, styles: l.styles ?? {} }))
       this.activeId = this.layers[0]?.id ?? ''
+      this.lastAppendedKind = ''
       this.revision++
     },
 
@@ -208,6 +223,7 @@ export const useLayerStore = defineStore('layer', {
       for (const l of this.layers) project.dropStack(vectorKey(l.id))
       this.layers = []
       this.activeId = ''
+      this.lastAppendedKind = ''
       this.revision++
     },
 

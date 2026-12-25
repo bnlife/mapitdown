@@ -4,7 +4,7 @@ import type { Component } from 'vue'
 import {
   Ruler, AreaChart, ChevronDown, FolderOpen, Save, Upload,
   FileImage, FileJson, Database, Moon, Sun, Maximize2,
-  CircleDot, Spline, Pentagon, ListTodo,
+  CircleDot, Spline, Pentagon, ListTodo, Pencil, Tablet,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import {
@@ -37,12 +37,18 @@ const tasks = useTaskStore()
 const managerOpen = ref(false)
 const tasksOpen = ref(false)
 
-/** 只放几何工具（图标化，悬停出文字）；「浏览」是退出绘制后的默认状态，语义含混且冗余，不占工具位。 */
+/** 几何工具（图标化，悬停出文字）：手绘（数位板/鼠标拖拽）在前，逐点点击的点/线/面在后。 */
 const modes: { mode: ToolMode; label: string; icon: Component }[] = [
+  { mode: 'freehand', label: '手绘', icon: Pencil },
   { mode: 'point', label: '画点', icon: CircleDot },
   { mode: 'line', label: '画线', icon: Spline },
   { mode: 'polygon', label: '画面', icon: Pentagon },
 ]
+function modeTip(m: ToolMode): string {
+  if (m === 'freehand') return tool.mode === 'freehand' ? '手绘中 · 点击退出' : '手绘（数位板或鼠标）'
+  const hit = modes.find((x) => x.mode === m)
+  return hit ? hit.label : m
+}
 /** 再点一次当前工具即回到浏览，配合 Esc 作为退出绘制的入口。 */
 function toggleMode(m: ToolMode) {
   tool.setMode(tool.mode === m ? 'pan' : m)
@@ -161,6 +167,10 @@ async function doExportGeojson() {
           <Database class="size-4" /> 管理图源
         </DropdownMenuItem>
         <DropdownMenuSeparator />
+        <DropdownMenuItem @select="() => tool.togglePointerDebug()">
+          <Tablet class="size-4" /> {{ tool.pointerDebug ? '关闭笔/手指检测' : '笔/手指检测（临时）' }}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem @select="() => tool.toggleFocus()">
           <Maximize2 class="size-4" /> {{ tool.focusMode ? '退出专注模式' : '专注模式' }}
         </DropdownMenuItem>
@@ -181,7 +191,7 @@ async function doExportGeojson() {
             <component :is="m.icon" class="size-4" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent side="bottom">{{ m.label }}</TooltipContent>
+        <TooltipContent side="bottom">{{ modeTip(m.mode) }}</TooltipContent>
       </Tooltip>
     </div>
 
