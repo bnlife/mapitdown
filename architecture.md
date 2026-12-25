@@ -132,6 +132,7 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 - **顶栏精简（2026-12-25 阶段 25）**：删除 `Maploom` 品牌文字（`.topbar-brand`）与顶栏任务名按钮（`TaskSwitcher.vue`，滚动/缩放触发保存点时按钮宽度抖动），`文件 ▾` 移到顶栏最左原任务位，任务管理收进「文件 → 管理任务」的 `TasksDialog.vue`（行内删除确认）。删除两个「看起来像收起工具条」的按钮：量测右侧 `⌄` 下拉（改为 `测距 / 测面积` 两个分段直选图标）与叠加层右侧 `‹` 折叠（`OverlayMenu.vue` 删除，叠加层 chips 常驻展开）。
 
 - **画布更简洁（2026-12-25 阶段 26）**：删除 MapLibre 自带的版权署名控件（`attributionControl: false`，去掉右下角 `Yandex ⓘ` 与 `margin-right: 136px` 让位样式）。`BasemapFab` 默认展开，`MapCanvas` 在 `wheel` / `dragstart` 时向 `App.vue` 发 `interact` 事件，`App.vue` 调 `fab.collapse()` 把卡片收成 40×40 的缩略图小控件（`.basemap-fab-collapsed`，隐藏角标和名字、只留缩略图）；点击小控件先展开回完整卡片，展开态点击才打开底图选择器。
+- **底图小控件悬停展开（2026-12-25 阶段 27）**：`BasemapFab` 把「常驻展开」`expanded` 与「临时展开」`peek` 拆开，`isOpen = expanded || peek`；收起的 40×40 控件 `mouseenter` 置 `peek=true` 临时展开回 112×96 完整卡片，`mouseleave` 清回收起；展开态点击仍打开 `BasemapPicker`。无 hover 场景（触屏/键盘）第一次点按只展开。
 
 ### 任务与自动保存
 

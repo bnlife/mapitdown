@@ -652,7 +652,7 @@
 .basemap-fab-label {
   transition: opacity 0.12s ease;
 }
-/* 地图被滚动/拖动后收起：只留 40×40 缩略图小控件，点按再展开 */
+/* 地图被滚动/拖动后收起：只留 40×40 缩略图小控件，鼠标悬停（或触屏点按）时临时展开 */
 .basemap-fab-collapsed {
   width: 40px;
   height: 40px;
