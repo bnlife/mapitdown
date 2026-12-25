@@ -139,9 +139,6 @@
 .maplibregl-canvas {
   outline: none;
 }
-.maplibregl-ctrl-attrib {
-  font-size: 10px;
-}
 /* 比例尺沿用 MapLibre 原生样式（直角、深色下边框），不做圆角/阴影覆盖 */
 
 /* 无层样式优先于 Tailwind 的 layered utility，用于覆盖 Button 自带尺寸 */
@@ -582,7 +579,8 @@
   background: var(--secondary);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.26), 0 1px 3px rgb(0 0 0 / 0.18);
   cursor: pointer;
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  transition: width 0.18s ease, height 0.18s ease, border-radius 0.18s ease,
+    transform 0.14s ease, box-shadow 0.14s ease;
 }
 .basemap-fab:hover {
   transform: translateY(-1px) scale(1.02);
@@ -650,8 +648,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* MapLibre 归因按钮右移，给右下角底图控件让位（112 + 右边距 14 + 间隙 10） */
-.maplibregl-ctrl-bottom-right > .maplibregl-ctrl.maplibregl-ctrl-attrib {
-  margin-right: 136px;
+.basemap-fab-scrim,
+.basemap-fab-label {
+  transition: opacity 0.12s ease;
 }
+/* 地图被滚动/拖动后收起：只留 40×40 缩略图小控件，点按再展开 */
+.basemap-fab-collapsed {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.basemap-fab-collapsed .basemap-fab-scrim,
+.basemap-fab-collapsed .basemap-fab-label {
+  opacity: 0;
+}
+

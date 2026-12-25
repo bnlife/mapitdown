@@ -126,10 +126,12 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 - **气象叠加层已回滚**：阶段 20 曾接入三条 NASA GIBS 气象图层（向日葵-9 红外、VIIRS 真彩、IMERG 降水）与配套动态缓存 TTL（`cache_ttl_secs`、`?v=floor(now/ttl)`、Rust `read_fresh/ttl_expired`、前端 15s 签名轮询）。用户实测叠加到底图效果不好，先回滚叠加层与 TTL（schema v10 移除三条预设）。
 - **实时天气读数也已移除**：状态栏 Open-Meteo 天气（`get_weather` / `commands/weather.rs` / `bridge/weather.ts` / `lib/weather.ts` / `WeatherNow` / `.weather-pill` 样式 / `weather.spec.ts`）按用户「清理干净」要求一并删除；`reqwest` 仍被 `tile.rs` 使用，`/v1/forecast` 等外部调用不再存在。
 - **底部状态栏移除与底图选择器精简（2026-12-25 阶段 22）**：`StatusBar.vue` 删除（`z / zN`、超限警告、量测文本、绘制顶点数全部不再显示），画布直抵窗口底边；`BasemapPicker` 标题只留「底图选择」，去掉「恰好选一」徽标、预设数与底部「缩略图取 z2… / 选中即切换并收起」说明行。
-- **画布控件与光标坐标（2026-12-25 阶段 21）**：坐标改为 `MapCanvas` 内 `.cursor-coord` 跟随鼠标的纯数值提示（`formatCoord` 返回 `纬度, 经度`），量测与拖动地图时隐藏、贴边翻转；底图切换入口迁到画布右下角 `BasemapFab`（112×96 缩略图卡片，`getThumbnail` 取当前底图预览，专注模式隐藏），`MapLibre NavigationControl` 移到右上角，归因按钮 `margin-right: 136px` 让位，`Toaster` 改 `bottom-center`。
+- **画布控件与光标坐标（2026-12-25 阶段 21）**：坐标改为 `MapCanvas` 内 `.cursor-coord` 跟随鼠标的纯数值提示（`formatCoord` 返回 `纬度, 经度`），量测与拖动地图时隐藏、贴边翻转；底图切换入口迁到画布右下角 `BasemapFab`（112×96 缩略图卡片，`getThumbnail` 取当前底图预览，专注模式隐藏），`MapLibre NavigationControl` 移到右上角，`Toaster` 改 `bottom-center`。
 - **顶栏与侧栏控件重构（2026-12-25 阶段 24）**：画布左上角原「任务」「图层」两按钮合并为单个「图层」切换按钮（展开态高亮；再点收起）。侧栏删掉 `TasksPanel` 任务区和各面板自带的重复标题/内层卡片边框，只留单头部 `.sidebar-head`（`图层 | 样式` tab + 图层 tab 下的 `AddMenu`「＋ 添加 ▾」+ 收起 ✕），菜单里合并叠加层 / 专题数据 / 导入本地数据三个入口（`BuiltinMenu.vue` 已删除）；内容区 `LayersPanel` / `StylePanel` 直接铺满侧栏，`layer-footer` 是唯一显示「n 叠加层 · n 数据图层 · n 个要素」的地方，图层行操作按钮改为悬停/选中时浮在右侧不占位。任务管理移到顶栏 `TaskSwitcher.vue`：任务名按钮（附保存状态琥珀点）+ 下拉任务列表；顶栏左侧为品牌 + 分隔线 + 任务下拉，右侧只留幽灵样式 `文件 ▾`，移除保存文字与图层/要素统计，新建任务收进任务弹层。
 
 - **顶栏精简（2026-12-25 阶段 25）**：删除 `Maploom` 品牌文字（`.topbar-brand`）与顶栏任务名按钮（`TaskSwitcher.vue`，滚动/缩放触发保存点时按钮宽度抖动），`文件 ▾` 移到顶栏最左原任务位，任务管理收进「文件 → 管理任务」的 `TasksDialog.vue`（行内删除确认）。删除两个「看起来像收起工具条」的按钮：量测右侧 `⌄` 下拉（改为 `测距 / 测面积` 两个分段直选图标）与叠加层右侧 `‹` 折叠（`OverlayMenu.vue` 删除，叠加层 chips 常驻展开）。
+
+- **画布更简洁（2026-12-25 阶段 26）**：删除 MapLibre 自带的版权署名控件（`attributionControl: false`，去掉右下角 `Yandex ⓘ` 与 `margin-right: 136px` 让位样式）。`BasemapFab` 默认展开，`MapCanvas` 在 `wheel` / `dragstart` 时向 `App.vue` 发 `interact` 事件，`App.vue` 调 `fab.collapse()` 把卡片收成 40×40 的缩略图小控件（`.basemap-fab-collapsed`，隐藏角标和名字、只留缩略图）；点击小控件先展开回完整卡片，展开态点击才打开底图选择器。
 
 ### 任务与自动保存
 

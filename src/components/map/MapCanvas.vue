@@ -27,6 +27,8 @@ const projectStore = useProjectStore()
 const taskStore = useTaskStore()
 const toolStore = useToolStore()
 
+const emit = defineEmits<{ (e: 'interact'): void }>()
+
 const container = ref<HTMLElement | null>(null)
 let map: MlMap | null = null
 let mapLoaded = false
@@ -613,7 +615,8 @@ function rebuildMap() {
     zoom: projectStore.viewport.zoom,
     bearing: projectStore.viewport.bearing ?? 0,
     pitch: projectStore.viewport.pitch ?? 0,
-    attributionControl: { compact: true },
+    // 右下角不再显示地图库自带的版权署名控件（用户要求删除该信息点，保持画布干净）
+    attributionControl: false,
     doubleClickZoom: !toolStore.isDrawing,
     // PNG 导出需要保留绘图缓冲区，否则 toDataURL 会得到空白
     canvasContextAttributes: { preserveDrawingBuffer: true },
@@ -652,7 +655,10 @@ function rebuildMap() {
   map.on('dragstart', () => {
     mapDragging.value = true
     hoverPoint.value = null
+    emit('interact')
   })
+  // 滚轮缩放（含触控板/双指）也通知外层把底图缩略卡收成小控件
+  map.on('wheel', () => emit('interact'))
   map.on('dragend', () => {
     mapDragging.value = false
   })

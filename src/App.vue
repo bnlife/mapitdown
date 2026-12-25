@@ -29,6 +29,7 @@ const sidebarOpen = ref(false)
 const panelTab = ref<PanelKey>('layers')
 const basemapOpen = ref(false)
 const canvas = ref<InstanceType<typeof MapCanvas> | null>(null)
+const fab = ref<InstanceType<typeof BasemapFab> | null>(null)
 
 let stopDirtyWatch: (() => void) | undefined
 let unlistenClose: (() => void) | undefined
@@ -126,7 +127,7 @@ onBeforeUnmount(() => {
           </aside>
 
           <div class="relative min-w-0 flex-1">
-            <MapCanvas ref="canvas" />
+            <MapCanvas ref="canvas" @interact="fab?.collapse()" />
             <Button v-if="tool.focusMode" variant="secondary" size="default" class="canvas-corner-btn"
               @click="tool.toggleFocus()">
               <Minimize2 class="size-3.5" /> 退出专注
@@ -136,7 +137,7 @@ onBeforeUnmount(() => {
               :title="sidebarOpen ? '收起图层面板' : '打开图层面板'" @click="sidebarOpen = !sidebarOpen">
               <Layers class="size-3.5" /> 图层
             </Button>
-            <BasemapFab v-if="!tool.focusMode" @open="basemapOpen = true" />
+            <BasemapFab v-if="!tool.focusMode" ref="fab" @open="basemapOpen = true" />
           </div>
         </div>
       </div>
