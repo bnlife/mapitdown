@@ -45,7 +45,7 @@ const modes: { mode: ToolMode; label: string; icon: Component }[] = [
   { mode: 'polygon', label: '画面', icon: Pentagon },
 ]
 function modeTip(m: ToolMode): string {
-  if (m === 'freehand') return tool.mode === 'freehand' ? '手绘中 · 点击退出' : '手绘（数位板或鼠标）'
+  if (m === 'freehand') return tool.mode === 'freehand' ? '手绘中 · 点击退出（H）' : '手绘（数位板或鼠标，快捷键 H）'
   const hit = modes.find((x) => x.mode === m)
   return hit ? hit.label : m
 }

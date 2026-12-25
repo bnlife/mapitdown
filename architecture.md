@@ -19,7 +19,7 @@ src/
 │   │   ├── OverlayChips.vue ← 顶栏叠加层图标开关（chips，常驻展开，悬停 Tooltip 显字）
 │   └── SourceManagerDialog.vue ← 自定义图源 / 缓存统计 / 清空缓存
 │   ├── map/
-│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、手绘采样吸附闭合、自实现双指手势、测量卡
+│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、手绘采样吸附闭合、自实现双指手势、纯笔导航（笔拖平移/双击拖缩放/键盘）、测量卡
 │   │   ├── LayersPanel.vue  ← 统一图层栈：瓦片叠加层 + 数据图层混合排序（无独立面板头，头部操作在 App.vue 侧栏头）
 │   │   ├── AddMenu.vue      ← 侧栏「＋ 添加」统一入口：叠加层（多选）/ 内置专题数据 / 导入本地数据
 │   │   ├── BasemapFab.vue   ← 画布右下角底图切换控件（当前底图缩略图 + 底图名，点按打开 BasemapPicker）
@@ -213,11 +213,43 @@ data_dir/tasks/
   三指 / 中途抬指 → 本轮作废（awaitAllUp），两指全离才开启下一轮；单指触控不做任何地图操作
 ```
 
-- **双指手势的硬件前提**：只响应 `pointerType === 'touch'` 的指针（Windows 触摸屏 / 触控数位屏）。纯笔数位板（如 Wacom Intuos / Intuos BT 系列）没有触控传感器，双指手势在它上面物理上不可用；需要双指时用笔记本触控屏或触控数位屏，纯笔场景用空格/笔侧键/中键拖动平移 + 滚轮或右上角 +/− 缩放。
+- **双指手势的硬件前提**：只响应 `pointerType === 'touch'` 的指针（Windows 触摸屏 / 触控数位屏）。纯笔数位板（如 Wacom Intuos / Intuos BT 系列）没有触控传感器，双指手势在它上面物理上不可用；需要双指时用笔记本触控屏或触控数位屏，纯笔导航见下节「纯笔导航（阶段 29）」。
 - **无旋转 / 无俯仰不变量**：`maxPitch: 0`、`dragRotate / pitchWithRotate / touchZoomRotate / touchPitch / keyboard` 全关，罗盘不渲染，`applyViewport` 与 `moveend` 强制 `bearing = pitch = 0`。
 - **视野锁定**：`toolStore.viewLocked` 只改 `applyInteractionState()`（dragPan / scrollZoom / boxZoom / doubleClickZoom），绘制/样式/量测/底图/叠加层不受影响。
 - **钩子归属**：`SnapIndex` 只索引可见矢量层（LineString / Polygon 各环），排除当前可编辑层；索引在 `syncLayers`、`moveend`、`layerStore.activeId`、`load` 时失效重建（按视口外扩 60px 裁剪入网格）。
 - **样式渲染映射**：`src/lib/style.ts` 解析 → `MapCanvas.syncLayers` 生成每个 kind 的 fill/circle 层 + 可选 `-case`（白/深衬底外描边）+ 线层（dash 按线宽缩放），面同时有 fill 与 line 两类层，靠 `filter: ['==', ['geometry-type'], geo]` 分区。
+
+### 纯笔导航（阶段 29）
+
+实测 Wacom Intuos BT M 的侧键（Pan/Scroll、Right Click）在 WebView2 中不产生任何 pointer 按键或 wheel 事件；浏览器里「笔拖滚动网页」是 Chromium 原生手势，被画布 `touch-action: none` 禁用且不产生 DOM 事件。因此应用内自实现纯笔导航：
+
+```
+pointerdown(pen) → 全部 preventDefault 自行接管（不走 MapLibre 自带鼠标拖拽/点击）
+  1) 双击检测：lastPenTap（上一击 pointerup 时记录，窗口 420ms / 24px）
+     且当前为 浏览(pan) 或 手绘(freehand)、未锁定 → 进入 penZoom（第二击）
+        pointermove → z = zoom0 + (y0 - y) * 0.01（上拖放大/下拖缩小），
+                      锚点公式保持双击处地理坐标不动，jumpTo(bearing:0, pitch:0)
+        pointerup   → 若第二击没拖动（moved=false）按双击放大 1 档（zoomByKey(1)）
+  2) 手绘模式：空格按住 / 中键 → startPan；否则 startStroke（原有手绘管线）
+  3) 非手绘（浏览 / 点 / 线 / 面 / 量测）：
+        pointerdown → penPanPending；pointermove 超过 4px → startPan（笔拖平移地图）
+        未移动的轻点（pointerup，<6px、<380ms）：
+           点/线/面/量测 → firePenClick()：map.fire('click', {point, lngLat, originalEvent})
+                          快速两下（330ms / 8px）再 firePenDblClick() → 完成线/面/量测
+           浏览 → 只记 lastPenTap（供双击缩放）
+  兼容 click/dblclick：pointerdown preventDefault 不会阻止它们，MapLibre 仍会因笔双击触发
+    doubleClickZoom；笔 down/up 后设 penCompatBlockUntil(+450~500ms)，容器捕获阶段
+    blockPenCompatClick 拦掉 click/dblclick（只影响笔，鼠标不受影响）
+
+键盘（Z3，可映射 Wacom ExpressKeys；焦点在输入框/侧栏/弹窗/诊断面板不抢）：
+  + / = / NumpadAdd → zoomByKey(+1)；- / _ / NumpadSubtract → zoomByKey(-1)
+  ArrowUp/Down/Left/Right → panByKey(±90px)；H → 切换 手绘 ↔ 浏览
+  viewLocked（图钉）时缩放与方向键平移无效；zoomByKey / panByKey 也统一 emit('interact')
+```
+
+- 笔在画布上的全部输入走自有 pointer 管线，**不要**再让 MapLibre 的 mousedown dragPan / click / dblclick 处理笔；`firePenClick` 合成的 click 由 `onMapClick` 消费（与鼠标共用加点/量测逻辑）。
+- 笔双击缩放只在浏览 / 手绘启用（点/线/面/量测里双击用于完成绘制）；`penLastClick` 仅服务于笔的双击完成。
+
 
 ### 内置专题数据层
 

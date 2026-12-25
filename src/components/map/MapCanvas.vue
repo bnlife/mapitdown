@@ -690,10 +690,53 @@ let pan: { pointerId: number; lastX: number; lastY: number } | null = null
 let spaceDown = false
 let penActive = false
 let penGuardUntil = 0
+/** 纯笔导航：双击按住拖动缩放的状态（锚点为双击处的地理坐标） */
+interface PenZoomState {
+  pointerId: number
+  x0: number
+  y0: number
+  zoom0: number
+  anchor: MercatorCoordinate
+  /** 第二击后是否真的拖动过（没拖动则按「笔双击」放大一档处理） */
+  moved: boolean
+}
+let penZoom: PenZoomState | null = null
+/** 笔事件刚结束后的一小段时间内，屏蔽浏览器补发的兼容 click/dblclick（否则 MapLibre 会重复缩放/加点） */
+let penCompatBlockUntil = 0
+let penDown: { pointerId: number; x: number; y: number; t: number } | null = null
+let penPanPending: { pointerId: number; x: number; y: number } | null = null
+let lastPenTap: { t: number; x: number; y: number } | null = null
+/** 逐点绘制时上一次笔尖轻点的位置，用来识别「笔双击 = 完成」 */
+let penLastClick: { t: number; x: number; y: number } | null = null
+const PEN_TAP_WINDOW = 420
+const PEN_TAP_DIST = 24
+const PEN_PAN_THRESHOLD = 4
+const PEN_ZOOM_PER_PX = 0.01
 const rawTouches = new Map<number, { x: number; y: number }>()
 const activePointers = new Map<number, string>()
 const debugSeen = { pen: false, touch: false, mouse: false }
+const debugHistory: string[] = []
 let lastDebugAt = 0
+let lastDebugButtons = -1
+let lastDebugType = ''
+let lastPenEventAt = -1e9
+let debugLast: { phase: string; type: string; button: number; buttons: number; pressure: number } | null = null
+/** 诊断面板记录滚轮（鼠标滚轮 / Wacom 侧键 Pan-Scroll 都会走 wheel 事件） */
+const debugWheel = { count: 0, dx: 0, dy: 0, mode: 0, ctrl: false, shift: false, penRecent: false, at: 0 }
+let debugContextCount = 0
+
+/** 解码 PointerEvent.buttons 位掩码，方便识别笔侧键/中键等 */
+function describeButtons(buttons: number): string {
+  if (!buttons) return '无'
+  const names: string[] = []
+  if (buttons & 1) names.push('主键1')
+  if (buttons & 2) names.push('次键2')
+  if (buttons & 4) names.push('中键4')
+  if (buttons & 8) names.push('X1-8')
+  if (buttons & 16) names.push('X2-16')
+  if (buttons & 32) names.push('橡皮32')
+  return names.length ? names.join('+') : `其他${buttons}`
+}
 
 interface TouchGesture {
   ids: [number, number]
@@ -895,15 +938,16 @@ function clearPenPreview() {
   if (src) src.setData({ type: 'FeatureCollection', features: [] } as never)
 }
 
-function notePointer(e: PointerEvent, phase: string) {
-  const type = e.pointerType || 'mouse'
-  if (type === 'pen') debugSeen.pen = true
-  else if (type === 'touch') debugSeen.touch = true
-  else debugSeen.mouse = true
-  if (!toolStore.pointerDebug) return
-  const now = performance.now()
-  if (phase === 'move' && now - lastDebugAt < 120) return
-  lastDebugAt = now
+function renderDebugInfo() {
+  const lines: string[] = []
+  const l = debugLast
+  if (l) {
+    const head = [`最近事件：pointer${l.phase} · ${l.type} button=${l.button} buttons=${l.buttons}（${describeButtons(l.buttons)}）`]
+    if (l.type === 'pen') head.push(`pressure=${(l.pressure ?? 0).toFixed(2)}`)
+    lines.push(head.join(' '))
+  } else {
+    lines.push('最近事件：—')
+  }
   let pen = 0
   let touch = 0
   let mouse = 0
@@ -912,18 +956,61 @@ function notePointer(e: PointerEvent, phase: string) {
     else if (t === 'touch') touch++
     else mouse++
   }
-  const head = [`最近事件：pointer${phase} · ${type}`]
-  if (type === 'pen') head.push(`button=${e.button} pressure=${(e.pressure ?? 0).toFixed(2)}`)
-  const lines = [
-    head.join(' '),
-    `当前按下：笔 ${pen} · 手指 ${touch} · 鼠标 ${mouse}`,
-    `本次已识别：笔 ${debugSeen.pen ? '✓' : '—'} · 手指 ${debugSeen.touch ? '✓' : '—'} · 鼠标 ${debugSeen.mouse ? '✓' : '—'}`,
-  ]
+  lines.push(`当前按下：笔 ${pen} · 手指 ${touch} · 鼠标 ${mouse}`)
+  lines.push(`本次已识别：笔 ${debugSeen.pen ? '✓' : '—'} · 手指 ${debugSeen.touch ? '✓' : '—'} · 鼠标 ${debugSeen.mouse ? '✓' : '—'}`)
+  if (debugWheel.count > 0) {
+    lines.push(`滚轮：共 ${debugWheel.count} 次 · 最近 Δx=${debugWheel.dx} Δy=${debugWheel.dy} deltaMode=${debugWheel.mode} ctrl=${debugWheel.ctrl ? '是' : '否'} shift=${debugWheel.shift ? '是' : '否'} · 250ms 内有笔事件：${debugWheel.penRecent ? '是' : '否'}`)
+  } else {
+    lines.push('滚轮：尚未收到（鼠标滚轮 / 笔侧键 Pan/Scroll 都会显示在这里）')
+  }
+  if (debugContextCount > 0) lines.push(`右键菜单事件：${debugContextCount} 次`)
   if (debugSeen.pen && debugSeen.touch) lines.push('结论：能区分笔与手指，双指手势可用')
   else if (debugSeen.pen) lines.push('结论：已识别到笔；请双指碰一下触控区，确认能看到「手指」')
   else if (debugSeen.touch) lines.push('结论：能收到手指触控，但还没收到笔（悬停或落笔一下）')
   else lines.push('结论：尚未收到笔或手指事件；若板子已连接，请检查 Wacom 驱动是否启用 Windows Ink')
+  if (debugHistory.length) {
+    lines.push('笔事件序列：')
+    for (const h of debugHistory.slice(-4)) lines.push(`  ${h}`)
+  }
   toolStore.setPointerInfo(lines.join('\n'))
+}
+
+function notePointer(e: PointerEvent, phase: string) {
+  const type = e.pointerType || 'mouse'
+  if (type === 'pen') {
+    debugSeen.pen = true
+    lastPenEventAt = performance.now()
+  } else if (type === 'touch') debugSeen.touch = true
+  else debugSeen.mouse = true
+  if (!toolStore.pointerDebug) return
+  const now = performance.now()
+  const stateChanged = e.buttons !== lastDebugButtons || type !== lastDebugType
+  if (phase === 'move' && !stateChanged && now - lastDebugAt < 120) return
+  lastDebugAt = now
+  lastDebugButtons = e.buttons
+  lastDebugType = type
+  debugLast = { phase, type, button: e.button, buttons: e.buttons, pressure: e.pressure ?? 0 }
+  if (type === 'pen' && (phase === 'down' || phase === 'up' || phase === 'cancel' || stateChanged)) {
+    debugHistory.push(`pointer${phase} · ${type} · button=${e.button} buttons=${e.buttons}（${describeButtons(e.buttons)}）`)
+    if (debugHistory.length > 5) debugHistory.shift()
+  }
+  renderDebugInfo()
+}
+
+/** 记录滚轮事件：用来判断 Wacom 侧键「Pan/Scroll」在页面里到底是滚轮还是指针按键。 */
+function noteWheel(e: WheelEvent) {
+  debugWheel.count++
+  debugWheel.dx = Math.round(e.deltaX * 10) / 10
+  debugWheel.dy = Math.round(e.deltaY * 10) / 10
+  debugWheel.mode = e.deltaMode
+  debugWheel.ctrl = e.ctrlKey
+  debugWheel.shift = e.shiftKey
+  const now = performance.now()
+  debugWheel.penRecent = now - lastPenEventAt < 250
+  if (!toolStore.pointerDebug) return
+  if (now - debugWheel.at < 90) return
+  debugWheel.at = now
+  renderDebugInfo()
 }
 
 /** 更新笔尖圆环（位置 + 状态：普通 / 吸附蓝 / 靠近起点可闭合绿）。 */
@@ -1106,6 +1193,147 @@ function endPan(e: PointerEvent) {
   if (pan && e.pointerId === pan.pointerId) stopPan()
 }
 
+// ---- 纯笔导航：非手绘状态笔拖平移；浏览/手绘状态双击按住上下拖缩放 ----
+
+function clearPenNav() {
+  if (penZoom && map) map.getCanvas().style.cursor = ''
+  penZoom = null
+  penPanPending = null
+  penDown = null
+  lastPenTap = null
+  penLastClick = null
+}
+
+/** 第二下笔尖落下且距上一击很近、很快：进入「双击按住拖动缩放」。 */
+function tryStartPenZoom(e: PointerEvent): boolean {
+  if (!map || !container.value || toolStore.viewLocked) return false
+  // 点/线/面/量测模式里双击用来完成绘制，不抢
+  if (!(toolStore.isFreehand || toolStore.mode === 'pan')) return false
+  if (!lastPenTap) return false
+  const now = performance.now()
+  if (now - lastPenTap.t > PEN_TAP_WINDOW) return false
+  if (Math.hypot(e.clientX - lastPenTap.x, e.clientY - lastPenTap.y) > PEN_TAP_DIST) return false
+  const pt = canvasPoint(e)
+  const ll = map.unproject([pt.x, pt.y])
+  penZoom = {
+    pointerId: e.pointerId,
+    x0: pt.x,
+    y0: pt.y,
+    zoom0: map.getZoom(),
+    anchor: maplibregl.MercatorCoordinate.fromLngLat([ll.lng, ll.lat]),
+    moved: false,
+  }
+  penPanPending = null
+  lastPenTap = null
+  penLastClick = null
+  ringVisible.value = false
+  map.getCanvas().style.cursor = 'ns-resize'
+  emit('interact')
+  return true
+}
+
+function movePenZoom(e: PointerEvent) {
+  if (!penZoom || !map || !container.value) return
+  const pt = canvasPoint(e)
+  // 向上拖 = 放大；向下拖 = 缩小（每像素 0.01 级）
+  const dy = penZoom.y0 - pt.y
+  if (Math.abs(dy) >= 4) penZoom.moved = true
+  const z = Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), penZoom.zoom0 + dy * PEN_ZOOM_PER_PX))
+  const w = container.value.clientWidth
+  const h = container.value.clientHeight
+  // 与双指手势同一锚点公式：双击点下的地理坐标在缩放时保持不动
+  const world = 512 * Math.pow(2, z)
+  const wx = penZoom.anchor.x - (penZoom.x0 - w / 2) / world
+  const wy = penZoom.anchor.y - (penZoom.y0 - h / 2) / world
+  const center = new maplibregl.MercatorCoordinate(wx, wy).toLngLat()
+  map.jumpTo({ center: [center.lng, center.lat], zoom: z, bearing: 0, pitch: 0 })
+}
+
+/** 非手绘状态：笔尖移动超过阈值后转为平移；松手后的这次点按不当作加点。 */
+function tryStartPenPan(e: PointerEvent): boolean {
+  if (!penPanPending || e.pointerId !== penPanPending.pointerId) return false
+  if (Math.hypot(e.clientX - penPanPending.x, e.clientY - penPanPending.y) < PEN_PAN_THRESHOLD) return false
+  penPanPending = null
+  lastPenTap = null
+  if (!map || toolStore.viewLocked) return false
+  startPan(e)
+  penLastClick = null
+  suppressClickUntil = performance.now() + 350
+  return true
+}
+
+/** 笔尖轻点（点/线/面/量测加点）：把单击送到地图点击逻辑，不依赖兼容鼠标事件。 */
+function firePenClick(e: PointerEvent) {
+  if (!map || !container.value) return
+  const pt = canvasPoint(e)
+  const ll = map.unproject([pt.x, pt.y])
+  const keep = suppressClickUntil
+  suppressClickUntil = 0
+  map.fire('click', {
+    point: new maplibregl.Point(pt.x, pt.y),
+    lngLat: ll,
+    originalEvent: e,
+  } as never)
+  suppressClickUntil = Math.max(keep, performance.now() + 160)
+}
+
+/** 笔尖快速点两下：充当双击（线/面完成、量测完成），不依赖浏览器兼容鼠标事件。 */
+function firePenDblClick(e: PointerEvent) {
+  if (!map || !container.value) return
+  const pt = canvasPoint(e)
+  const ll = map.unproject([pt.x, pt.y])
+  map.fire('dblclick', {
+    point: new maplibregl.Point(pt.x, pt.y),
+    lngLat: ll,
+    originalEvent: e,
+    preventDefault: () => {},
+  } as never)
+}
+
+function handlePenUp(e: PointerEvent) {
+  const now = performance.now()
+  penCompatBlockUntil = now + 450
+  if (penZoom && e.pointerId === penZoom.pointerId) {
+    const plainDoubleTap = !penZoom.moved
+    clearPenNav()
+    suppressClickUntil = now + 200
+    // 单纯双击（第二下没拖）= 放大一档，和鼠标双击缩放一致
+    if (plainDoubleTap) zoomByKey(1)
+    return
+  }
+  const d = penDown && penDown.pointerId === e.pointerId ? penDown : null
+  penDown = null
+  if (penPanPending && e.pointerId === penPanPending.pointerId) penPanPending = null
+  const panned = !!pan && pan.pointerId === e.pointerId
+  if (!d || panned) {
+    lastPenTap = null
+    return
+  }
+  const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y)
+  if (moved >= 6 || now - d.t >= 380) {
+    lastPenTap = null
+    return
+  }
+  if (toolStore.isFreehand) {
+    // 手绘轻点不落线（过短会被 finishStroke 丢弃），记为双击缩放的第一击
+    lastPenTap = { t: now, x: e.clientX, y: e.clientY }
+  } else if (toolStore.isDrawing) {
+    lastPenTap = null
+    firePenClick(e)
+    // 快速两下 ⇒ 补发 dblclick 完成当前线/面/量测
+    if (penLastClick && now - penLastClick.t < 330
+      && Math.hypot(e.clientX - penLastClick.x, e.clientY - penLastClick.y) < 8) {
+      penLastClick = null
+      firePenDblClick(e)
+    } else {
+      penLastClick = { t: now, x: e.clientX, y: e.clientY }
+    }
+  } else {
+    lastPenTap = { t: now, x: e.clientX, y: e.clientY }
+  }
+}
+
+
 // ---- 双指手势（仅触摸）：双指捏合缩放 + 双指平移，统一用锚点公式保证不漂移；不旋转、不倾斜 ----
 
 function canvasPoint(e: { clientX: number; clientY: number }): XY {
@@ -1201,6 +1429,8 @@ function blockTouch(e: TouchEvent) {
 }
 
 function onContextMenu(e: MouseEvent) {
+  debugContextCount++
+  if (toolStore.pointerDebug) renderDebugInfo()
   // 手绘模式下笔侧键 / 右键拖动用于平移，屏蔽弹出菜单
   if (toolStore.isFreehand) e.preventDefault()
 }
@@ -1211,6 +1441,7 @@ function onPointerDown(e: PointerEvent) {
   if (e.pointerType === 'pen') {
     penActive = true
     penGuardUntil = performance.now() + 350
+    penCompatBlockUntil = performance.now() + 500
     toolStore.markPenSeen()
     cancelGesture()
   }
@@ -1218,8 +1449,48 @@ function onPointerDown(e: PointerEvent) {
     onTouchDown(e)
     return
   }
-  if (!toolStore.isFreehand || !map || !mapLoaded) return
-  const panIntent = spaceDown || (e.pointerType === 'pen' && e.button !== 0) || e.button === 1
+  if (!map || !mapLoaded) return
+
+  if (e.pointerType === 'pen') {
+    // 笔输入完全由本应用接管：阻止兼容鼠标事件，避免 MapLibre 自带拖拽/点击重复处理
+    if (e.button !== 0) {
+      if (e.button === 1 && toolStore.isFreehand && !toolStore.viewLocked) {
+        e.preventDefault()
+        startPan(e)
+      }
+      return
+    }
+    if (tryStartPenZoom(e)) {
+      e.preventDefault()
+      return
+    }
+    penDown = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() }
+    if (toolStore.isFreehand) {
+      if (spaceDown) {
+        if (!toolStore.viewLocked) {
+          e.preventDefault()
+          startPan(e)
+        }
+        return
+      }
+      e.preventDefault()
+      startStroke(e)
+      return
+    }
+    // 非手绘（浏览 / 点 / 线 / 面 / 量测）：笔拖 = 平移地图（类似浏览器里笔拖滚动页面）
+    e.preventDefault()
+    if (toolStore.viewLocked) return
+    if (spaceDown) {
+      startPan(e)
+      return
+    }
+    penPanPending = { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
+    return
+  }
+
+  // 鼠标：仅在绘制 / 手绘模式接管
+  if (!toolStore.isFreehand) return
+  const panIntent = spaceDown || e.button === 1
   if (panIntent) {
     if (toolStore.viewLocked) return
     e.preventDefault()
@@ -1238,6 +1509,15 @@ function onWindowPointerMove(e: PointerEvent) {
     if (rawTouches.has(e.pointerId)) rawTouches.set(e.pointerId, canvasPoint(e))
     if (gesture && (e.pointerId === gesture.ids[0] || e.pointerId === gesture.ids[1])) scheduleGestureApply()
     return
+  }
+  if (e.pointerType === 'pen') {
+    if (penZoom && e.pointerId === penZoom.pointerId) {
+      movePenZoom(e)
+      return
+    }
+    if (penPanPending && e.pointerId === penPanPending.pointerId && !pan && !stroke) {
+      tryStartPenPan(e)
+    }
   }
   if (pan && e.pointerId === pan.pointerId) {
     movePan(e)
@@ -1268,6 +1548,7 @@ function onWindowPointerUp(e: PointerEvent) {
     onTouchEnd(e)
     return
   }
+  if (e.pointerType === 'pen') handlePenUp(e)
   if (stroke && e.pointerId === stroke.pointerId) finishStroke()
   if (pan && e.pointerId === pan.pointerId) stopPan()
 }
@@ -1278,11 +1559,13 @@ function onWindowPointerCancel(e: PointerEvent) {
   if (e.pointerType === 'pen') {
     penActive = false
     penGuardUntil = performance.now() + 350
+    penCompatBlockUntil = performance.now() + 450
   }
   if (e.pointerType === 'touch') {
     onTouchEnd(e)
     return
   }
+  clearPenNav()
   if (stroke && e.pointerId === stroke.pointerId) cancelStroke()
   if (pan && e.pointerId === pan.pointerId) stopPan()
 }
@@ -1295,6 +1578,14 @@ function onHostPointerLeave(e: PointerEvent) {
   }
 }
 
+/** 笔操作后浏览器仍会补发兼容 click / dblclick；在捕获阶段拦掉，避免 MapLibre 自带双击缩放或点击重复处理。 */
+function blockPenCompatClick(e: MouseEvent) {
+  if (performance.now() < penCompatBlockUntil) {
+    e.stopPropagation()
+    e.preventDefault()
+  }
+}
+
 function bindPointerEvents() {
   const el = container.value
   if (!el) return
@@ -1302,9 +1593,12 @@ function bindPointerEvents() {
   el.addEventListener('touchmove', blockTouch, { capture: true, passive: false })
   el.addEventListener('touchend', blockTouch, { capture: true, passive: false })
   el.addEventListener('touchcancel', blockTouch, { capture: true, passive: false })
+  el.addEventListener('click', blockPenCompatClick, { capture: true })
+  el.addEventListener('dblclick', blockPenCompatClick, { capture: true })
   el.addEventListener('pointerdown', onPointerDown, { passive: false })
   el.addEventListener('pointerleave', onHostPointerLeave)
   el.addEventListener('contextmenu', onContextMenu)
+  el.addEventListener('wheel', noteWheel, { capture: true, passive: true })
   window.addEventListener('pointermove', onWindowPointerMove, { passive: false })
   window.addEventListener('pointerup', onWindowPointerUp)
   window.addEventListener('pointercancel', onWindowPointerCancel)
@@ -1317,9 +1611,12 @@ function unbindPointerEvents() {
   el.removeEventListener('touchmove', blockTouch, { capture: true })
   el.removeEventListener('touchend', blockTouch, { capture: true })
   el.removeEventListener('touchcancel', blockTouch, { capture: true })
+  el.removeEventListener('click', blockPenCompatClick, { capture: true })
+  el.removeEventListener('dblclick', blockPenCompatClick, { capture: true })
   el.removeEventListener('pointerdown', onPointerDown)
   el.removeEventListener('pointerleave', onHostPointerLeave)
   el.removeEventListener('contextmenu', onContextMenu)
+  el.removeEventListener('wheel', noteWheel, { capture: true })
   window.removeEventListener('pointermove', onWindowPointerMove)
   window.removeEventListener('pointerup', onWindowPointerUp)
   window.removeEventListener('pointercancel', onWindowPointerCancel)
@@ -1330,6 +1627,7 @@ function onWindowBlur() {
   cancelStroke()
   stopPan()
   cancelGesture()
+  clearPenNav()
   rawTouches.clear()
   activePointers.clear()
   awaitAllUp = false
@@ -1371,6 +1669,7 @@ function rebuildMap() {
   cancelStroke()
   stopPan()
   cancelGesture()
+  clearPenNav()
   invalidateRefIndex()
   mapLoaded = false
   hoverPoint.value = null
@@ -1709,6 +2008,22 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable
 }
 
+/** 键盘缩放（+/−，可映射到 Wacom ExpressKeys）；图钉锁定时不响应。 */
+function zoomByKey(delta: number) {
+  if (!map || toolStore.viewLocked) return
+  const z = Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), map.getZoom() + delta))
+  map.easeTo({ zoom: z, bearing: 0, pitch: 0, duration: 180 })
+  emit('interact')
+}
+
+/** 方向键平移地图（可映射到 Wacom ExpressKeys）；图钉锁定时不响应。 */
+function panByKey(dx: number, dy: number) {
+  if (!map || toolStore.viewLocked) return
+  // 与 movePan 同一方向约定：panBy 负值表示视野向北/向西移动
+  map.panBy([dx, dy], { duration: 160 })
+  emit('interact')
+}
+
 function onKey(e: KeyboardEvent) {
   // 焦点在输入框（任务重命名等）时不抢键
   if (isEditableTarget(e.target)) return
@@ -1719,6 +2034,46 @@ function onKey(e: KeyboardEvent) {
       e.preventDefault()
     }
     return
+  }
+  // 焦点在侧栏 / 弹窗 / 诊断面板时不抢方向键与快捷键
+  const focusEl = e.target as HTMLElement | null
+  const inPanel = !!focusEl?.closest?.('aside,[role="dialog"],.pointer-debug')
+  if (!inPanel && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
+      e.preventDefault()
+      zoomByKey(1)
+      return
+    }
+    if (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract') {
+      e.preventDefault()
+      zoomByKey(-1)
+      return
+    }
+    if (e.key === 'h' || e.key === 'H') {
+      e.preventDefault()
+      toolStore.setMode(toolStore.isFreehand ? 'pan' : 'freehand')
+      return
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      panByKey(0, -90)
+      return
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      panByKey(0, 90)
+      return
+    }
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      panByKey(-90, 0)
+      return
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      panByKey(90, 0)
+      return
+    }
   }
   if (e.key === 'Escape') {
     cancelVertexDrag()
@@ -1776,11 +2131,25 @@ watch(() => toolStore.mode, () => {
   cancelStroke()
   stopPan()
   cancelGesture()
+  clearPenNav()
   if (map) map.getCanvas().style.cursor = ''
   applyInteractionState()
   syncDraft()
 })
 watch(() => toolStore.viewLocked, () => applyInteractionState())
+watch(() => toolStore.pointerDebug, (on) => {
+  if (!on) return
+  debugHistory.length = 0
+  lastDebugButtons = -1
+  lastDebugType = ''
+  lastDebugAt = 0
+  debugLast = null
+  debugWheel.count = 0
+  debugWheel.at = 0
+  debugContextCount = 0
+  toolStore.setPointerInfo('')
+  for (const k of Object.keys(debugSeen) as (keyof typeof debugSeen)[]) debugSeen[k] = false
+})
 watch(() => layerStore.activeId, () => invalidateRefIndex())
 watch(() => toolStore.measureFinished, () => syncDraft())
 watch(() => toolStore.draft.length, () => syncDraft())
@@ -1828,7 +2197,7 @@ const ready = computed(() => !!sourceStore.active)
     <div v-if="toolStore.isFreehand"
       class="pointer-events-none absolute left-1/2 top-3 z-10 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-col items-center gap-1.5">
       <div class="rounded-md border bg-card px-3 py-1.5 text-center text-xs shadow-sm">
-        笔或鼠标按住拖动画线，首尾相交自动闭合成面 · 空格/笔侧键拖动平移 · Ctrl+Z 撤销上一笔 · Esc 退出<span
+        笔或鼠标按住拖动画线，首尾相交自动闭合成面 · 双击并按住上下拖缩放 · 空格拖动平移 · Ctrl+Z 撤销上一笔 · Esc 退出<span
           v-if="toolStore.refSnap"> · 参照磁吸已开（Alt 临时不吸）</span>
       </div>
       <div v-if="!toolStore.penSeen" class="pen-hint">
@@ -1850,7 +2219,7 @@ const ready = computed(() => !!sourceStore.active)
         </button>
       </div>
       <pre class="pointer-debug-body">{{ toolStore.pointerInfo || '把笔悬停或触碰画布、单指碰一下、双指捏合/平移一下…这里会实时显示收到的指针类型与同时触点数。' }}</pre>
-      <div class="pointer-debug-tip">双指应显示「手指 2」；若笔显示成 mouse，说明 Wacom 驱动把笔设成了鼠标模拟。用完可在「文件」菜单关闭。</div>
+      <div class="pointer-debug-tip">测侧键：笔悬停在画布上，①按一下上/下侧键看「button / buttons」；②按住下侧键在画布上拖动（Wacom 默认 Pan/Scroll）看「滚轮」行的 Δx / Δy 与「250ms 内有笔事件」；③普通鼠标滚轮作对照（应显示 Δy≈±100、有笔事件=否）。用完可在「文件」菜单关闭。</div>
     </div>
 
     <!-- 量测卡片：进行中可撤销/完成/取消；完成后保留结果，可复制/清除并可拖动节点微调 -->
