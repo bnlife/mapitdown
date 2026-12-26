@@ -25,7 +25,7 @@ src/
 │   │   ├── BasemapFab.vue   ← 画布右下角底图切换控件（当前底图缩略图 + 底图名，点按打开 BasemapPicker）
 │   │   ├── BasemapPicker.vue ← 底图缩略图控件唤出的网格卡片浮层（单选底图）
 │   │   ├── MapControls.vue  ← 画布右上角控件列（缩放下方）：图钉视野锁定
-│   │   └── StylePanel.vue   ← 活动图层样式：按几何类型分点/线/面三组（色块、不透明度、线宽/线型、外描边、面填充与边线分离）
+│   │   └── StylePanel.vue   ← 活动图层样式：按几何类型分点/线/面三组，档位选项 + 实时预览 + 「更多」折叠精确滑块
 │   ├── ui/                  ← shadcn-vue 组件源码
 │   └── (无 Toolstrip / SourcesPanel，图标条与图源面板已移除)
 ├── stores/
@@ -46,7 +46,7 @@ src/
 ├── lib/stack.ts             ← 统一图层栈纯函数（r:/v: 键、排序、reconcile）
 ├── lib/builtin.ts           ← 内置专题数据集注册、bbox、strip/hydrate（任务只存引用）
 ├── lib/labels.ts            ← 标注字段推断 pickLabelProperty（feature 属性 → 名称字段，找不到返回 null）
-├── lib/style.ts             ← 样式解析/默认值：点/线/面样式、线型 dashArray、外描边加宽、geoTypeOf、defaultStyleForKind
+├── lib/style.ts             ← 样式解析/默认值：点/线/面样式、线型 dashArray、外描边加宽、geoTypeOf、defaultStyleForKind、样式面板档位（PRESETS / presetIndex / casingChoice）
 ├── lib/handdraw.ts          ← 手绘笔画：平滑/抽稀 stitchStroke、自动闭合裁剪 resolveClosure
 ├── data/builtin/            ← 内置专题 GeoJSON（heritage-cn-national.geojson：OSM 国保 562 点）
 ├── types/index.ts           ← 全局类型与默认样式/调色板
@@ -277,6 +277,25 @@ pointerdown(pen) → 全部 preventDefault 自行接管（不走 MapLibre 自带
 
 - **命中不依赖 `queryRenderedFeatures`**：地图瓦片更新滞后且点击要求极精确，改为屏幕空间自算；`ERASE_RADIUS` 与 `.pen-ring-erase` 直径成对修改，拖动时只更新受影响 source，不在每帧重建图层。
 - **移除临时诊断面板（阶段 31）**：`pointerDebug / pointerInfo`、`notePointer / noteWheel / renderDebugInfo / debugHistory`、文件菜单项与 `.pointer-debug` 浮层/CSS 已删，不要再加回；`penSeen` 保留用于手绘「未检测到数位板」提示。
+
+### 样式面板：档位 + 预览 + 「更多」（阶段 32）
+
+```
+StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
+  标题行：组图标 + 组名 | .style-preview 实时 SVG 小样（点圆 / 线含 casing+dash / 面填充+边线+外描边）
+  点样式：颜色 10 色板 · 大小（POINT_SIZE_PRESETS 小/中/大/特大）· 不透明度（OPACITY_PRESETS 4 档）
+  线样式：颜色 · 粗细（LINE_WIDTH_PRESETS 细/标准/粗/特粗）· 线型（3 个线样图标）· 不透明度 4 档 · 描边（无/白边/深边）
+  面样式：填充色 · 浓度（FILL_PRESETS 淡/标准/浓/实）· 边线色 · 边线（AREA_STROKE_PRESETS 无/细/标准/粗）
+          · 线型 · 描边（边线=无 时隐藏后两行，预览同步去边线）
+  「更多」折叠（moreOpen）：原精确滑块（点/线：不透明度 + 点径/线宽；面：填充不透明度 + 边线宽）+ 真实数值
+  档位写入固定值到原 LayerStyle 字段（数据模型不变）；presetIndex 容差内最近匹配才高亮，非标准旧值不高亮也不改
+  实时预览：MapCanvas 渲染逻辑的缩略版（casing 加宽 + dashArray 按预览线宽缩放），全部用当前解析后样式 computed
+```
+
+- **样式数据不变**：`LayerStyle` / Rust `styles` 透传 / schema 均未改；档位只是 UI 写入固定值（细1 / 标准2 / 粗3.5 / 特粗6，点 1/2/4/7，不透明 0.95/0.8/0.6/0.4，填充 0.12/0.22/0.38/0.6，面边线 0/1/2/4）。
+- **容差**：`TOL_WIDTH = 0.6`、`TOL_OPACITY = 0.08`、`TOL_FILL = 0.09`；`presetIndex` 返回 -1 时该行无高亮，点档位才改写。
+- **描边三态**：`casingChoice(on, color)` → `none / light / dark`；`CASING_WHITE = #ffffff`、`CASING_DARK = #1f2937`，替代原 Switch + 描边色两行。
+- **不要退回**：面板里不要再塞回默认常驻的 px / 百分比滑块或文字 Switch；精确调整只能放在「更多」折叠里，预览与档位用 `global.css` 的 `.style-*` 语义变量样式。
 
 ### 内置专题数据层
 

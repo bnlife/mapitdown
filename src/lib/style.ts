@@ -17,7 +17,78 @@ export const CASING_COLORS: { value: string; label: string }[] = [
   { value: '#1f2937', label: '深' },
 ]
 
+export const CASING_WHITE = '#ffffff'
+export const CASING_DARK = '#1f2937'
+
 export const DEFAULT_CASING_COLOR = '#ffffff'
+
+export type CasingChoice = 'none' | 'light' | 'dark'
+
+/** 把「开关 + 颜色」折叠成三选一：无 / 白边 / 深边 */
+export function casingChoice(on: boolean, color: string | undefined): CasingChoice {
+  if (!on) return 'none'
+  return color === CASING_DARK ? 'dark' : 'light'
+}
+
+/** 样式面板档位（阶段 32）：隐藏 px / 百分比，只选有限档位，精确值收进「更多」。 */
+export interface StylePreset {
+  label: string
+  value: number
+}
+
+/** 线宽档位（px） */
+export const LINE_WIDTH_PRESETS: StylePreset[] = [
+  { label: '细', value: 1 },
+  { label: '标准', value: 2 },
+  { label: '粗', value: 3.5 },
+  { label: '特粗', value: 6 },
+]
+
+/** 面边线宽档位（px）；0 = 无边框 */
+export const AREA_STROKE_PRESETS: StylePreset[] = [
+  { label: '无', value: 0 },
+  { label: '细', value: 1 },
+  { label: '标准', value: 2 },
+  { label: '粗', value: 4 },
+]
+
+/** 点大小档位（写入 style.width，实际半径 = width + 2） */
+export const POINT_SIZE_PRESETS: StylePreset[] = [
+  { label: '小', value: 1 },
+  { label: '中', value: 2 },
+  { label: '大', value: 4 },
+  { label: '特大', value: 7 },
+]
+
+/** 不透明度档位（0–1；0.95 与线 / 点默认值对齐） */
+export const OPACITY_PRESETS: StylePreset[] = [
+  { label: '不透明', value: 0.95 },
+  { label: '稍淡', value: 0.8 },
+  { label: '半透', value: 0.6 },
+  { label: '很淡', value: 0.4 },
+]
+
+/** 面填充浓度档位（0–1；0.22 与面默认填充对齐） */
+export const FILL_PRESETS: StylePreset[] = [
+  { label: '淡', value: 0.12 },
+  { label: '标准', value: 0.22 },
+  { label: '浓', value: 0.38 },
+  { label: '实', value: 0.6 },
+]
+
+/** 当前值最接近且在容差内的档位序号；不在任何档位上返回 -1（旧工程的非标准值不高亮、也不改动）。 */
+export function presetIndex(presets: StylePreset[], value: number, tol: number): number {
+  let best = -1
+  let bestDiff = Infinity
+  for (let i = 0; i < presets.length; i++) {
+    const d = Math.abs(presets[i].value - value)
+    if (d < bestDiff) {
+      bestDiff = d
+      best = i
+    }
+  }
+  return bestDiff <= tol ? best : -1
+}
 
 /** 外描边在主线两侧各多出的线宽（px） */
 export const CASING_EXTRA = 1.6

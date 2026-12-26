@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
-  dashArray, defaultStyleForKind, geoTypeOf, resolveAreaStyle, resolveLineStyle, resolvePointStyle,
+  casingChoice, dashArray, defaultStyleForKind, FILL_PRESETS, geoTypeOf, LINE_WIDTH_PRESETS,
+  OPACITY_PRESETS, presetIndex, resolveAreaStyle, resolveLineStyle, resolvePointStyle,
 } from '@/lib/style'
 import { DEFAULT_STYLE, type LayerStyle } from '@/types'
 
@@ -44,5 +45,24 @@ describe('style resolution', () => {
     expect(geoTypeOf('Polygon')).toBe('Polygon')
     expect(geoTypeOf('MultiLineString')).toBe('LineString')
     expect(geoTypeOf('MultiPoint')).toBe('Point')
+  })
+})
+
+describe('style panel presets', () => {
+  it('picks the nearest preset within tolerance, otherwise none', () => {
+    expect(presetIndex(LINE_WIDTH_PRESETS, 2, 0.6)).toBe(1)
+    expect(presetIndex(LINE_WIDTH_PRESETS, 2.5, 0.6)).toBe(1)
+    expect(presetIndex(LINE_WIDTH_PRESETS, 9, 0.6)).toBe(-1)
+    expect(presetIndex(OPACITY_PRESETS, 0.95, 0.08)).toBe(0)
+    expect(presetIndex(OPACITY_PRESETS, 0.9, 0.08)).toBe(0)
+    expect(presetIndex(OPACITY_PRESETS, 0.7, 0.08)).toBe(-1)
+    expect(presetIndex(FILL_PRESETS, 0.22, 0.09)).toBe(1)
+  })
+
+  it('folds casing switch + color into none / light / dark', () => {
+    expect(casingChoice(false, '#ffffff')).toBe('none')
+    expect(casingChoice(true, '#ffffff')).toBe('light')
+    expect(casingChoice(true, '#1f2937')).toBe('dark')
+    expect(casingChoice(true, undefined)).toBe('light')
   })
 })
