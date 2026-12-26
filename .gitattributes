@@ -1,0 +1,3 @@
+# GitHub 语言统计：显式声明 SFC 与 TS 的真实语言（默认分支 maploom）
+*.vue linguist-language=Vue
+*.ts linguist-language=TypeScript
