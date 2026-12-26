@@ -14,12 +14,12 @@ src/
 ├── App.vue                  ← 根组件：Toolbar + 侧栏（单头部 tab + 图层/样式内容）+ 画布 + 浮层（底部状态栏已移除）
 ├── components/
 │   ├── app/
-│   │   ├── Toolbar.vue      ← 顶栏：文件菜单（最左）/ 分段绘制模式（手绘、点、线、面）/ 分段量测 / 叠加层图标 chips
+│   │   ├── Toolbar.vue      ← 顶栏：文件菜单（最左）/ 分段绘制模式（手绘、橡皮擦、点、线、面，橡皮擦紧挨手绘右侧）/ 分段量测 / 叠加层图标 chips
 │   │   ├── TasksDialog.vue  ← 任务管理弹窗（文件 → 管理任务）：切换/新建/就地重命名/行内删除确认
 │   │   ├── OverlayChips.vue ← 顶栏叠加层图标开关（chips，常驻展开，悬停 Tooltip 显字）
 │   └── SourceManagerDialog.vue ← 自定义图源 / 缓存统计 / 清空缓存
 │   ├── map/
-│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、手绘采样平滑抽稀与闭合、自实现双指手势、纯笔导航（笔拖平移/双击拖缩放/键盘）、测量卡
+│   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、手绘采样平滑抽稀与闭合、橡皮擦屏幕空间轨迹擦除与统一撤销栈、自实现双指手势、纯笔导航（笔拖平移/双击拖缩放/键盘）、测量卡
 │   │   ├── LayersPanel.vue  ← 统一图层栈：瓦片叠加层 + 数据图层混合排序（无独立面板头，头部操作在 App.vue 侧栏头）
 │   │   ├── AddMenu.vue      ← 侧栏「＋ 添加」统一入口：叠加层（多选）/ 内置专题数据 / 导入本地数据
 │   │   ├── BasemapFab.vue   ← 画布右下角底图切换控件（当前底图缩略图 + 底图名，点按打开 BasemapPicker）
@@ -34,7 +34,7 @@ src/
 │   ├── layerStore.ts        ← 图层集合、批量导入、内置专题层、样式、绘制追加、revision 标记
 │   ├── projectStore.ts      ← 工程名 / 路径 / 视口 / 脏标记 / 统一图层栈
 │   ├── taskStore.ts         ← 任务列表 / 当前任务 / 自动保存（防抖）/ flush / 新建 / 导入 / 重命名 / 删除
-│   └── toolStore.ts         ← 工具模式、暗黑/专注模式、光标、量测文案、草稿坐标、视野锁定/笔检测/诊断面板
+│   └── toolStore.ts         ← 工具模式（含 erase）、暗黑/专注模式、光标、量测文案、草稿坐标、视野锁定/笔检测
 ├── bridge/                  ← Tauri invoke 收口层
 │   ├── tiles.ts             ← 图源与瓦片命令
 │   ├── geom.ts              ← 量测命令
@@ -199,8 +199,8 @@ data_dir/tasks/
   空格 / 笔侧键 / 中键 + 拖动 → 自有 pan（map.panBy），不走 MapLibre dragPan
   pointerup → stitchStroke(samples)：3 点加权平滑 + RDP(0.9px) → dedupeXY(0.05)
     → resolveClosure：首尾相交自动闭合（裁掉闭合外多余线尾）/ 端点吸附（≤12px）/ 开放 / 丢弃
-    → map.unproject → LineString 或闭合 Polygon → layerStore.appendFeature → freehandUndo 压栈
-  Ctrl+Z → 有草稿撤点，否则 undoFreehand()（removeFeature 撤销上一笔）
+    → map.unproject → LineString 或闭合 Polygon → layerStore.appendFeature → undoStack 压栈（kind:'add'）
+  Ctrl+Z → 有草稿撤点，否则 undoLast()（统一撤销 add / erase / clear）
   Esc → cancelStroke / 退出；toast 反馈「已自动闭合成面」
 
 双指手势（touch 事件在容器捕获阶段拦截，MapLibre 自带触摸全关）：
@@ -237,7 +237,7 @@ pointerdown(pen) → 全部 preventDefault 自行接管（不走 MapLibre 自带
     doubleClickZoom；笔 down/up 后设 penCompatBlockUntil(+450~500ms)，容器捕获阶段
     blockPenCompatClick 拦掉 click/dblclick（只影响笔，鼠标不受影响）
 
-键盘（Z3，可映射 Wacom ExpressKeys；焦点在输入框/侧栏/弹窗/诊断面板不抢）：
+键盘（Z3，可映射 Wacom ExpressKeys；焦点在输入框/侧栏/弹窗不抢）：
   + / = / NumpadAdd → zoomByKey(+1)；- / _ / NumpadSubtract → zoomByKey(-1)
   ArrowUp/Down/Left/Right → panByKey(±90px)；H → 切换 手绘 ↔ 浏览
   viewLocked（图钉）时缩放与方向键平移无效；zoomByKey / panByKey 也统一 emit('interact')
@@ -246,6 +246,37 @@ pointerdown(pen) → 全部 preventDefault 自行接管（不走 MapLibre 自带
 - 笔在画布上的全部输入走自有 pointer 管线，**不要**再让 MapLibre 的 mousedown dragPan / click / dblclick 处理笔；`firePenClick` 合成的 click 由 `onMapClick` 消费（与鼠标共用加点/量测逻辑）。
 - 笔双击缩放只在浏览 / 手绘启用（点/线/面/量测里双击用于完成绘制）；`penLastClick` 仅服务于笔的双击完成。
 
+
+### 橡皮擦 / 一键清空 / 统一撤销栈（阶段 31）
+
+```
+顶栏「橡皮擦」（紧跟手绘右侧，toolStore.mode='erase'，快捷键 E 切换；Esc / 再点回 pan）
+  applyInteractionState：dragPan / boxZoom 禁用；空格 / 中键拖动仍走自有 pan
+  光标：.erase-cursor（crosshair）+ .pen-ring-erase 红色圆环（直径 20px = 2 × ERASE_RADIUS）
+  pointerdown(鼠标/笔) → startErase：
+      建 eraseSession { pointerId, lastX, lastY, count }（画布 CSS px）
+      eraseShapes = buildEraseShapes()：全部可见非内置要素经 map.project → EraseShape
+        { points[], segs[[a,b]], polys[[rings]], bbox }（屏幕缓存，map move / 切模式 / 松手失效）
+      eraseAlong(x0,y0,x0,y0) 处理落点
+  pointermove → 取 getCoalescedEvents() 逐事件：eraseAlong(lastX,lastY → x,y) 后更新 last
+      shapeHitBySegment：bbox 粗筛 → 点距轨迹段 ≤10px / 线段与轨迹段距离 ≤10px
+        （segsNear：相交 + 四端点到对方线段）/ 轨迹端点落在面内（环奇偶）
+      命中要素全部删除：layerStore.removeFeatureAt + pushUndo(kind:'erase', 原索引)
+        → eraseShapes 去掉命中项 → refreshEraseSources(受影响图层 setData(l.collection) 即时刷新)
+        完整图层重建由 layerStore.revision → scheduleSync（40ms 防抖）收尾
+  pointerup → finishEraseSession：count>0 时 toast「已擦除 N 个要素 / Ctrl+Z 撤销擦除」
+  提示条 .erase-bar：「清空当前图层（n）」→ clearActiveLayer：
+      layerStore.clearFeatures（保留图层与样式，内置层拒清）→ pushUndo(kind:'clear')
+
+统一撤销栈 undoStack（上限 100）：
+  kind:'add'   → layerStore.removeFeature(按对象身份)
+  kind:'erase' → layerStore.insertFeatureAt(原索引)
+  kind:'clear' → layerStore.prependFeatures(整批放回最前)
+  Ctrl+Z：有草稿先撤草稿点；否则 !isDrawing && !stroke 时 undoLast()
+```
+
+- **命中不依赖 `queryRenderedFeatures`**：地图瓦片更新滞后且点击要求极精确，改为屏幕空间自算；`ERASE_RADIUS` 与 `.pen-ring-erase` 直径成对修改，拖动时只更新受影响 source，不在每帧重建图层。
+- **移除临时诊断面板（阶段 31）**：`pointerDebug / pointerInfo`、`notePointer / noteWheel / renderDebugInfo / debugHistory`、文件菜单项与 `.pointer-debug` 浮层/CSS 已删，不要再加回；`penSeen` 保留用于手绘「未检测到数位板」提示。
 
 ### 内置专题数据层
 

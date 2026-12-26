@@ -210,6 +210,47 @@ export const useLayerStore = defineStore('layer', {
       return true
     },
 
+    /** 按索引移除一个要素并返回它（橡皮擦用）；越界返回 null。 */
+    removeFeatureAt(layerId: string, index: number): GeoFeature | null {
+      const l = this.layers.find((x) => x.id === layerId)
+      if (!l || index < 0 || index >= l.collection.features.length) return null
+      const [removed] = l.collection.features.splice(index, 1)
+      this.revision++
+      useProjectStore().markDirty()
+      return removed ?? null
+    },
+
+    /** 把擦除的要素插回原位置（Ctrl+Z 撤销擦除用）。 */
+    insertFeatureAt(layerId: string, index: number, feature: GeoFeature): boolean {
+      const l = this.layers.find((x) => x.id === layerId)
+      if (!l) return false
+      const i = Math.max(0, Math.min(index, l.collection.features.length))
+      l.collection.features.splice(i, 0, feature)
+      this.revision++
+      useProjectStore().markDirty()
+      return true
+    },
+
+    /** 清空某图层全部要素并返回被移除的数组（清空当前图层用，保留图层与样式）。 */
+    clearFeatures(layerId: string): GeoFeature[] {
+      const l = this.layers.find((x) => x.id === layerId)
+      if (!l || !l.collection.features.length) return []
+      const removed = l.collection.features.splice(0)
+      this.revision++
+      useProjectStore().markDirty()
+      return removed
+    },
+
+    /** 把一批要素按原顺序放回图层最前面（Ctrl+Z 撤销清空用）。 */
+    prependFeatures(layerId: string, features: GeoFeature[]): boolean {
+      const l = this.layers.find((x) => x.id === layerId)
+      if (!l || !features.length) return false
+      l.collection.features = [...features, ...l.collection.features]
+      this.revision++
+      useProjectStore().markDirty()
+      return true
+    },
+
     /** 从工程文件恢复图层状态。栈顺序由调用方设置。 */
     restore(layers: MapLayer[]) {
       this.layers = layers.map((l) => ({ ...l, styles: l.styles ?? {} }))

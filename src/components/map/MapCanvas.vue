@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue'
 import maplibregl, { type Map as MlMap, type MercatorCoordinate, type StyleSpecification } from 'maplibre-gl'
 import { Copy, Tablet, Trash2, X } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
@@ -49,10 +49,10 @@ const mapDragging = ref(false)
 const COORD_TIP_FLIP_X = 150
 const COORD_TIP_FLIP_Y = 48
 
-/** 手绘模式的笔尖圆环：Wacom 悬停时跟随笔尖，靠近起点可闭合时变绿放大 */
+/** 手绘 / 橡皮擦的圆环：跟随笔尖或光标，手绘靠近起点可闭合时变绿放大，橡皮擦显示命中半径 */
 const penRingEl = ref<HTMLDivElement | null>(null)
 const ringVisible = ref(false)
-const ringMode = ref<'' | 'close'>('')
+const ringMode = ref<'' | 'close' | 'erase'>('')
 
 const coordTip = computed(() => {
   const p = hoverPoint.value
@@ -702,30 +702,6 @@ const PEN_TAP_DIST = 24
 const PEN_PAN_THRESHOLD = 4
 const PEN_ZOOM_PER_PX = 0.01
 const rawTouches = new Map<number, { x: number; y: number }>()
-const activePointers = new Map<number, string>()
-const debugSeen = { pen: false, touch: false, mouse: false }
-const debugHistory: string[] = []
-let lastDebugAt = 0
-let lastDebugButtons = -1
-let lastDebugType = ''
-let lastPenEventAt = -1e9
-let debugLast: { phase: string; type: string; button: number; buttons: number; pressure: number } | null = null
-/** 诊断面板记录滚轮（鼠标滚轮 / Wacom 侧键 Pan-Scroll 都会走 wheel 事件） */
-const debugWheel = { count: 0, dx: 0, dy: 0, mode: 0, ctrl: false, shift: false, penRecent: false, at: 0 }
-let debugContextCount = 0
-
-/** 解码 PointerEvent.buttons 位掩码，方便识别笔侧键/中键等 */
-function describeButtons(buttons: number): string {
-  if (!buttons) return '无'
-  const names: string[] = []
-  if (buttons & 1) names.push('主键1')
-  if (buttons & 2) names.push('次键2')
-  if (buttons & 4) names.push('中键4')
-  if (buttons & 8) names.push('X1-8')
-  if (buttons & 16) names.push('X2-16')
-  if (buttons & 32) names.push('橡皮32')
-  return names.length ? names.join('+') : `其他${buttons}`
-}
 
 interface TouchGesture {
   ids: [number, number]
@@ -737,7 +713,17 @@ let gesture: TouchGesture | null = null
 let gestureRaf = 0
 let awaitAllUp = false
 
-const freehandUndo: { layerId: string; feature: GeoFeature }[] = []
+type UndoEntry =
+  | { kind: 'add'; layerId: string; feature: GeoFeature }
+  | { kind: 'erase'; layerId: string; index: number; feature: GeoFeature }
+  | { kind: 'clear'; layerId: string; features: GeoFeature[] }
+/** 撤销栈：手绘落笔 / 橡皮擦擦除 / 清空当前图层共用（Ctrl+Z） */
+const undoStack: UndoEntry[] = []
+const UNDO_LIMIT = 100
+function pushUndo(u: UndoEntry) {
+  undoStack.push(u)
+  if (undoStack.length > UNDO_LIMIT) undoStack.shift()
+}
 
 /** 手绘实时预览图层：普通笔迹（橙）+ 起点（绿）。 */
 function ensurePenLayers() {
@@ -797,91 +783,13 @@ function clearPenPreview() {
   if (src) src.setData({ type: 'FeatureCollection', features: [] } as never)
 }
 
-function renderDebugInfo() {
-  const lines: string[] = []
-  const l = debugLast
-  if (l) {
-    const head = [`最近事件：pointer${l.phase} · ${l.type} button=${l.button} buttons=${l.buttons}（${describeButtons(l.buttons)}）`]
-    if (l.type === 'pen') head.push(`pressure=${(l.pressure ?? 0).toFixed(2)}`)
-    lines.push(head.join(' '))
-  } else {
-    lines.push('最近事件：—')
-  }
-  let pen = 0
-  let touch = 0
-  let mouse = 0
-  for (const t of activePointers.values()) {
-    if (t === 'pen') pen++
-    else if (t === 'touch') touch++
-    else mouse++
-  }
-  lines.push(`当前按下：笔 ${pen} · 手指 ${touch} · 鼠标 ${mouse}`)
-  lines.push(`本次已识别：笔 ${debugSeen.pen ? '✓' : '—'} · 手指 ${debugSeen.touch ? '✓' : '—'} · 鼠标 ${debugSeen.mouse ? '✓' : '—'}`)
-  if (debugWheel.count > 0) {
-    lines.push(`滚轮：共 ${debugWheel.count} 次 · 最近 Δx=${debugWheel.dx} Δy=${debugWheel.dy} deltaMode=${debugWheel.mode} ctrl=${debugWheel.ctrl ? '是' : '否'} shift=${debugWheel.shift ? '是' : '否'} · 250ms 内有笔事件：${debugWheel.penRecent ? '是' : '否'}`)
-  } else {
-    lines.push('滚轮：尚未收到（鼠标滚轮 / 笔侧键 Pan/Scroll 都会显示在这里）')
-  }
-  if (debugContextCount > 0) lines.push(`右键菜单事件：${debugContextCount} 次`)
-  if (debugSeen.pen && debugSeen.touch) lines.push('结论：能区分笔与手指，双指手势可用')
-  else if (debugSeen.pen) lines.push('结论：已识别到笔；请双指碰一下触控区，确认能看到「手指」')
-  else if (debugSeen.touch) lines.push('结论：能收到手指触控，但还没收到笔（悬停或落笔一下）')
-  else lines.push('结论：尚未收到笔或手指事件；若板子已连接，请检查 Wacom 驱动是否启用 Windows Ink')
-  if (debugHistory.length) {
-    lines.push('笔事件序列：')
-    for (const h of debugHistory.slice(-4)) lines.push(`  ${h}`)
-  }
-  toolStore.setPointerInfo(lines.join('\n'))
-}
-
-function notePointer(e: PointerEvent, phase: string) {
-  const type = e.pointerType || 'mouse'
-  if (type === 'pen') {
-    debugSeen.pen = true
-    lastPenEventAt = performance.now()
-  } else if (type === 'touch') debugSeen.touch = true
-  else debugSeen.mouse = true
-  if (!toolStore.pointerDebug) return
-  const now = performance.now()
-  const stateChanged = e.buttons !== lastDebugButtons || type !== lastDebugType
-  if (phase === 'move' && !stateChanged && now - lastDebugAt < 120) return
-  lastDebugAt = now
-  lastDebugButtons = e.buttons
-  lastDebugType = type
-  debugLast = { phase, type, button: e.button, buttons: e.buttons, pressure: e.pressure ?? 0 }
-  if (type === 'pen' && (phase === 'down' || phase === 'up' || phase === 'cancel' || stateChanged)) {
-    debugHistory.push(`pointer${phase} · ${type} · button=${e.button} buttons=${e.buttons}（${describeButtons(e.buttons)}）`)
-    if (debugHistory.length > 5) debugHistory.shift()
-  }
-  renderDebugInfo()
-}
-
-/** 记录滚轮事件：用来判断 Wacom 侧键「Pan/Scroll」在页面里到底是滚轮还是指针按键。 */
-function noteWheel(e: WheelEvent) {
-  debugWheel.count++
-  debugWheel.dx = Math.round(e.deltaX * 10) / 10
-  debugWheel.dy = Math.round(e.deltaY * 10) / 10
-  debugWheel.mode = e.deltaMode
-  debugWheel.ctrl = e.ctrlKey
-  debugWheel.shift = e.shiftKey
-  const now = performance.now()
-  debugWheel.penRecent = now - lastPenEventAt < 250
-  if (!toolStore.pointerDebug) return
-  if (now - debugWheel.at < 90) return
-  debugWheel.at = now
-  renderDebugInfo()
-}
-
-/** 更新笔尖圆环（位置 + 状态：普通 / 靠近起点可闭合绿）。 */
+/** 更新圆环（位置 + 状态：手绘普通 / 靠近起点可闭合绿 / 橡皮擦命中半径）。 */
 function refreshRing(e: PointerEvent, onCanvas: boolean) {
   const el = penRingEl.value
-  if (!el || !container.value) {
+  const eraseMode = toolStore.mode === 'erase'
+  if (!el || !container.value || (!toolStore.isFreehand && !eraseMode) || e.pointerType === 'touch' || !onCanvas) {
     ringVisible.value = false
-    return
-  }
-  if (!toolStore.isFreehand || e.pointerType === 'touch' || !onCanvas) {
-    ringVisible.value = false
-    ringMode.value = ''
+    if (ringMode.value !== '') ringMode.value = ''
     return
   }
   const rect = container.value.getBoundingClientRect()
@@ -890,8 +798,9 @@ function refreshRing(e: PointerEvent, onCanvas: boolean) {
   el.style.left = `${x}px`
   el.style.top = `${y}px`
   ringVisible.value = true
-  let mode: '' | 'close' = ''
-  if (stroke) {
+  let mode: '' | 'close' | 'erase' = ''
+  if (eraseMode) mode = 'erase'
+  else if (stroke) {
     const first = stroke.samples[0]
     if (first && stroke.len >= 30 && Math.hypot(x - first.x, y - first.y) <= SNAP_CLOSE_DIST) mode = 'close'
   }
@@ -979,23 +888,296 @@ function finishStroke() {
     }
   }
   layerStore.appendFeature(feature)
-  freehandUndo.push({ layerId: layerStore.activeId, feature })
-  if (freehandUndo.length > 100) freehandUndo.shift()
+  pushUndo({ kind: 'add', layerId: layerStore.activeId, feature })
   if (res.kind === 'loop' && Math.max(res.trimmedHead, res.trimmedTail) >= 6) {
     toast.success('已自动闭合成面', { description: '首尾相交处闭合，多余笔头笔尾已裁掉 · Ctrl+Z 撤销' })
   }
   clearPenPreview()
 }
 
-function undoFreehand(): boolean {
-  while (freehandUndo.length) {
-    const u = freehandUndo.pop()!
-    if (layerStore.removeFeature(u.layerId, u.feature)) {
-      toast('已撤销上一笔', { duration: 1500 })
+function undoLast(): boolean {
+  while (undoStack.length) {
+    const u = undoStack.pop()!
+    if (u.kind === 'add') {
+      if (layerStore.removeFeature(u.layerId, u.feature)) {
+        toast('已撤销上一笔', { duration: 1500 })
+        return true
+      }
+    } else if (u.kind === 'erase') {
+      if (layerStore.insertFeatureAt(u.layerId, u.index, u.feature)) {
+        toast('已恢复擦除的要素', { duration: 1500 })
+        return true
+      }
+    } else if (layerStore.prependFeatures(u.layerId, u.features)) {
+      toast(`已恢复 ${u.features.length} 个要素`, { duration: 1500 })
       return true
     }
   }
   return false
+}
+
+// ---- 橡皮擦与一键清空（Ctrl+Z 可撤销） ----
+
+/** 橡皮擦命中半径（屏幕 CSS px）：拖动轨迹中心线到要素几何的距离 ≤ 该值即删除（与 .pen-ring-erase 的 20px 直径对应） */
+const ERASE_RADIUS = 10
+
+interface ScreenPt { x: number; y: number }
+
+/** 一个要素投影到屏幕后的可擦除几何（拖动开始时按当前视口一次性投影，地图移动时失效重建） */
+interface EraseShape {
+  layerId: string
+  feature: GeoFeature
+  /** 点要素（Point / MultiPoint）的屏幕点 */
+  points: ScreenPt[]
+  /** 线、面边线的屏幕线段 */
+  segs: [ScreenPt, ScreenPt][]
+  /** 面（每个面是多环，用于判断轨迹是否落在面内部） */
+  polys: ScreenPt[][][]
+  /** 屏幕包围盒 [minX, minY, maxX, maxY] */
+  bbox: [number, number, number, number]
+}
+
+interface EraseSession {
+  pointerId: number
+  /** 上一点画布坐标（CSS px），每段移动从 lastX/lastY 连到当前点 */
+  lastX: number
+  lastY: number
+  /** 本轮按住拖动已擦除的数量（松手后统一提示一次） */
+  count: number
+}
+let eraseSession: EraseSession | null = null
+/** 当前擦除会话的屏幕几何缓存（拖动期间只删数组项，不重建；地图移动/切换模式时清空） */
+let eraseShapes: EraseShape[] | null = null
+
+const activeFeatureCount = computed(() => layerStore.active?.collection.features.length ?? 0)
+
+function distPtSeg(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax
+  const dy = by - ay
+  const l2 = dx * dx + dy * dy
+  let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0
+  t = Math.max(0, Math.min(1, t))
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+}
+
+/** 两条线段是否相交（含端点） */
+function segsCross(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
+  const cross = (ox: number, oy: number, px: number, py: number, qx: number, qy: number) =>
+    (px - ox) * (qy - oy) - (py - oy) * (qx - ox)
+  const d1 = cross(cx, cy, dx, dy, ax, ay)
+  const d2 = cross(cx, cy, dx, dy, bx, by)
+  const d3 = cross(ax, ay, bx, by, cx, cy)
+  const d4 = cross(ax, ay, bx, by, dx, dy)
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+}
+
+/** 两线段最小距离 ≤ r（相交或任一端点到对方线段距离 ≤ r） */
+function segsNear(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number, r: number): boolean {
+  if (Math.max(ax, bx) + r < Math.min(cx, dx) || Math.max(cx, dx) + r < Math.min(ax, bx)) return false
+  if (Math.max(ay, by) + r < Math.min(cy, dy) || Math.max(cy, dy) + r < Math.min(ay, by)) return false
+  if (segsCross(ax, ay, bx, by, cx, cy, dx, dy)) return true
+  return distPtSeg(ax, ay, cx, cy, dx, dy) <= r
+    || distPtSeg(bx, by, cx, cy, dx, dy) <= r
+    || distPtSeg(cx, cy, ax, ay, bx, by) <= r
+    || distPtSeg(dx, dy, ax, ay, bx, by) <= r
+}
+
+/** 射线法判断点是否在多边形环内 */
+function ptInRing(px: number, py: number, ring: ScreenPt[]): boolean {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i].x, yi = ring[i].y
+    const xj = ring[j].x, yj = ring[j].y
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+/** 把全部可见、非内置图层的要素投影到屏幕（CSS px）构建擦除索引。 */
+function buildEraseShapes(): EraseShape[] {
+  if (!map || !mapLoaded) return []
+  const project = (c: unknown): ScreenPt | null => {
+    if (!Array.isArray(c) || typeof c[0] !== 'number' || typeof c[1] !== 'number') return null
+    const p = map!.project([c[0], c[1]])
+    return { x: p.x, y: p.y }
+  }
+  const pathOf = (coords: unknown): ScreenPt[] => {
+    const out: ScreenPt[] = []
+    for (const c of Array.isArray(coords) ? coords : []) {
+      const p = project(c)
+      if (p) out.push(p)
+    }
+    return out
+  }
+  const out: EraseShape[] = []
+  for (const l of layerStore.layers) {
+    if (!l.visible || l.builtinId) continue
+    for (const f of l.collection.features) {
+      const geom = f.geometry as { type?: string; coordinates?: unknown } | undefined
+      if (!geom) continue
+      const points: ScreenPt[] = []
+      const segs: [ScreenPt, ScreenPt][] = []
+      const polys: ScreenPt[][][] = []
+      const addPath = (pts: ScreenPt[], close: boolean) => {
+        for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i], pts[i + 1]])
+        if (close && pts.length > 2) segs.push([pts[pts.length - 1], pts[0]])
+      }
+      const t = geom.type
+      const co = geom.coordinates
+      if (t === 'Point') {
+        const p = project(co)
+        if (p) points.push(p)
+      } else if (t === 'MultiPoint') {
+        for (const c of Array.isArray(co) ? co : []) {
+          const p = project(c)
+          if (p) points.push(p)
+        }
+      } else if (t === 'LineString') {
+        addPath(pathOf(co), false)
+      } else if (t === 'MultiLineString') {
+        for (const c of Array.isArray(co) ? co : []) addPath(pathOf(c), false)
+      } else if (t === 'Polygon') {
+        const rings = (Array.isArray(co) ? co : []).map(pathOf).filter((r) => r.length > 0)
+        if (rings.length) {
+          polys.push(rings)
+          for (const r of rings) addPath(r, true)
+        }
+      } else if (t === 'MultiPolygon') {
+        for (const poly of Array.isArray(co) ? co : []) {
+          const rings = (Array.isArray(poly) ? poly : []).map(pathOf).filter((r) => r.length > 0)
+          if (!rings.length) continue
+          polys.push(rings)
+          for (const r of rings) addPath(r, true)
+        }
+      }
+      if (!points.length && !segs.length && !polys.length) continue
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+      const grow = (p: ScreenPt) => {
+        if (p.x < minX) minX = p.x
+        if (p.x > maxX) maxX = p.x
+        if (p.y < minY) minY = p.y
+        if (p.y > maxY) maxY = p.y
+      }
+      for (const p of points) grow(p)
+      for (const [p, q] of segs) { grow(p); grow(q) }
+      out.push({ layerId: l.id, feature: f, points, segs, polys, bbox: [minX, minY, maxX, maxY] })
+    }
+  }
+  return out
+}
+
+/** 轨迹小段 (ax,ay)-(bx,by) 是否触及该要素（点在半径内 / 线段距离在半径内 / 轨迹落在面内部）。 */
+function shapeHitBySegment(s: EraseShape, ax: number, ay: number, bx: number, by: number, r: number): boolean {
+  if (Math.max(ax, bx) + r < s.bbox[0] || Math.min(ax, bx) - r > s.bbox[2]) return false
+  if (Math.max(ay, by) + r < s.bbox[1] || Math.min(ay, by) - r > s.bbox[3]) return false
+  for (const p of s.points) {
+    if (distPtSeg(p.x, p.y, ax, ay, bx, by) <= r) return true
+  }
+  for (const [c, d] of s.segs) {
+    if (segsNear(ax, ay, bx, by, c.x, c.y, d.x, d.y, r)) return true
+  }
+  for (const poly of s.polys) {
+    let aIn = false
+    let bIn = false
+    for (const ring of poly) {
+      if (ptInRing(ax, ay, ring)) aIn = !aIn
+      if (ptInRing(bx, by, ring)) bIn = !bIn
+    }
+    if (aIn || bIn) return true
+  }
+  return false
+}
+
+/** 立即只刷新受影响图层的 source（拖动中即时反馈；完整图层重建由 layerStore.revision 的防抖 scheduleSync 收尾）。 */
+function refreshEraseSources(layerIds: Set<string>) {
+  if (!map || !mapLoaded) return
+  for (const id of layerIds) {
+    const l = layerStore.layers.find((x) => x.id === id)
+    if (!l) continue
+    const src = map.getSource(layerSourceId(l)) as maplibregl.GeoJSONSource | undefined
+    if (src) src.setData(l.collection as never)
+  }
+}
+
+/** 沿轨迹小段命中并删除所有触及的要素（一次可删多个）。 */
+function eraseAlong(ax: number, ay: number, bx: number, by: number) {
+  if (!eraseSession) return
+  if (!eraseShapes) eraseShapes = buildEraseShapes()
+  const hits: EraseShape[] = []
+  for (const s of eraseShapes) {
+    if (shapeHitBySegment(s, ax, ay, bx, by, ERASE_RADIUS)) hits.push(s)
+  }
+  if (!hits.length) return
+  const dirty = new Set<string>()
+  let count = 0
+  for (const s of hits) {
+    const l = layerStore.layers.find((x) => x.id === s.layerId)
+    if (!l) continue
+    const raw = toRaw(s.feature)
+    const idx = l.collection.features.findIndex((f) => toRaw(f) === raw)
+    if (idx < 0) continue
+    const removed = layerStore.removeFeatureAt(l.id, idx)
+    if (!removed) continue
+    pushUndo({ kind: 'erase', layerId: l.id, index: idx, feature: removed })
+    dirty.add(l.id)
+    count++
+  }
+  if (!count) return
+  eraseSession.count += count
+  const hitSet = new Set(hits)
+  eraseShapes = eraseShapes.filter((s) => !hitSet.has(s))
+  refreshEraseSources(dirty)
+}
+
+function startErase(e: PointerEvent) {
+  if (!map || !container.value) return
+  const pt = canvasPoint(e)
+  eraseSession = { pointerId: e.pointerId, lastX: pt.x, lastY: pt.y, count: 0 }
+  eraseShapes = null
+  eraseAlong(pt.x, pt.y, pt.x, pt.y)
+  refreshRing(e, true)
+}
+
+/** 松手：本轮擦除过才提示一次；Ctrl+Z 可逐个恢复。 */
+function finishEraseSession() {
+  const s = eraseSession
+  if (!s) return
+  eraseSession = null
+  eraseShapes = null
+  if (s.count > 0) {
+    toast(`已擦除 ${s.count} 个要素`, { id: 'erase-toast', description: 'Ctrl+Z 撤销擦除', duration: 1600 })
+  }
+}
+
+/** 切换模式 / 失焦：结束擦除会话（已擦除的仍在撤销栈里可恢复）。 */
+function stopErase() {
+  eraseSession = null
+  eraseShapes = null
+  if (ringMode.value === 'erase') {
+    ringMode.value = ''
+    ringVisible.value = false
+  }
+}
+
+/** 一键清空当前活动图层全部要素（保留图层与样式）；内置专题图层不可清空；Ctrl+Z 整批恢复。 */
+function clearActiveLayer() {
+  const l = layerStore.active
+  if (!l) {
+    toast('当前没有活动图层')
+    return
+  }
+  if (l.builtinId) {
+    toast('内置专题图层不可清空')
+    return
+  }
+  if (!l.collection.features.length) {
+    toast('当前图层没有要素', { duration: 1200 })
+    return
+  }
+  const removed = layerStore.clearFeatures(l.id)
+  if (!removed.length) return
+  pushUndo({ kind: 'clear', layerId: l.id, features: removed })
+  toast.success(`已清空「${l.name}」${removed.length} 个要素`, { description: 'Ctrl+Z 可撤销', duration: 2200 })
 }
 
 // ---- 自定义平移（手绘模式下空格/笔侧键/中键拖动，替代被禁用的 MapLibre 拖拽） ----
@@ -1262,15 +1444,11 @@ function blockTouch(e: TouchEvent) {
 }
 
 function onContextMenu(e: MouseEvent) {
-  debugContextCount++
-  if (toolStore.pointerDebug) renderDebugInfo()
   // 手绘模式下笔侧键 / 右键拖动用于平移，屏蔽弹出菜单
   if (toolStore.isFreehand) e.preventDefault()
 }
 
 function onPointerDown(e: PointerEvent) {
-  activePointers.set(e.pointerId, e.pointerType || 'mouse')
-  notePointer(e, 'down')
   if (e.pointerType === 'pen') {
     penActive = true
     penGuardUntil = performance.now() + 350
@@ -1298,6 +1476,17 @@ function onPointerDown(e: PointerEvent) {
       return
     }
     penDown = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() }
+    if (toolStore.mode === 'erase') {
+      // 橡皮擦模式：笔点击 / 拖过要素即删除（空格 + 拖仍可平移）；笔不再当平移或导航
+      e.preventDefault()
+      penDown = null
+      if (spaceDown && !toolStore.viewLocked) {
+        startPan(e)
+        return
+      }
+      startErase(e)
+      return
+    }
     if (toolStore.isFreehand) {
       if (spaceDown) {
         if (!toolStore.viewLocked) {
@@ -1321,6 +1510,20 @@ function onPointerDown(e: PointerEvent) {
     return
   }
 
+  // 鼠标：橡皮擦模式：左键点击 / 按住划过删要素；空格或中键拖动仍可平移
+  if (toolStore.mode === 'erase') {
+    if (spaceDown || e.button === 1) {
+      if (toolStore.viewLocked) return
+      e.preventDefault()
+      startPan(e)
+      return
+    }
+    if (e.button !== 0) return
+    e.preventDefault()
+    startErase(e)
+    return
+  }
+
   // 鼠标：仅在绘制 / 手绘模式接管
   if (!toolStore.isFreehand) return
   const panIntent = spaceDown || e.button === 1
@@ -1337,7 +1540,6 @@ function onPointerDown(e: PointerEvent) {
 
 function onWindowPointerMove(e: PointerEvent) {
   if (e.pointerType === 'pen') toolStore.markPenSeen()
-  notePointer(e, 'move')
   if (e.pointerType === 'touch') {
     if (rawTouches.has(e.pointerId)) rawTouches.set(e.pointerId, canvasPoint(e))
     if (gesture && (e.pointerId === gesture.ids[0] || e.pointerId === gesture.ids[1])) scheduleGestureApply()
@@ -1351,6 +1553,22 @@ function onWindowPointerMove(e: PointerEvent) {
     if (penPanPending && e.pointerId === penPanPending.pointerId && !pan && !stroke) {
       tryStartPenPan(e)
     }
+  }
+  if (eraseSession && e.pointerId === eraseSession.pointerId) {
+    if (map && container.value) {
+      const rect = container.value.getBoundingClientRect()
+      const list = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
+      const evs = list && list.length ? list : [e]
+      for (const ev of evs) {
+        const x = ev.clientX - rect.left
+        const y = ev.clientY - rect.top
+        eraseAlong(eraseSession.lastX, eraseSession.lastY, x, y)
+        eraseSession.lastX = x
+        eraseSession.lastY = y
+      }
+    }
+    refreshRing(e, e.target === map?.getCanvas())
+    return
   }
   if (pan && e.pointerId === pan.pointerId) {
     movePan(e)
@@ -1371,8 +1589,6 @@ function onWindowPointerMove(e: PointerEvent) {
 }
 
 function onWindowPointerUp(e: PointerEvent) {
-  activePointers.delete(e.pointerId)
-  notePointer(e, 'up')
   if (e.pointerType === 'pen') {
     penActive = false
     penGuardUntil = performance.now() + 350
@@ -1382,13 +1598,12 @@ function onWindowPointerUp(e: PointerEvent) {
     return
   }
   if (e.pointerType === 'pen') handlePenUp(e)
+  if (eraseSession && e.pointerId === eraseSession.pointerId) finishEraseSession()
   if (stroke && e.pointerId === stroke.pointerId) finishStroke()
   if (pan && e.pointerId === pan.pointerId) stopPan()
 }
 
 function onWindowPointerCancel(e: PointerEvent) {
-  activePointers.delete(e.pointerId)
-  notePointer(e, 'cancel')
   if (e.pointerType === 'pen') {
     penActive = false
     penGuardUntil = performance.now() + 350
@@ -1399,6 +1614,7 @@ function onWindowPointerCancel(e: PointerEvent) {
     return
   }
   clearPenNav()
+  if (eraseSession && e.pointerId === eraseSession.pointerId) finishEraseSession()
   if (stroke && e.pointerId === stroke.pointerId) cancelStroke()
   if (pan && e.pointerId === pan.pointerId) stopPan()
 }
@@ -1431,7 +1647,6 @@ function bindPointerEvents() {
   el.addEventListener('pointerdown', onPointerDown, { passive: false })
   el.addEventListener('pointerleave', onHostPointerLeave)
   el.addEventListener('contextmenu', onContextMenu)
-  el.addEventListener('wheel', noteWheel, { capture: true, passive: true })
   window.addEventListener('pointermove', onWindowPointerMove, { passive: false })
   window.addEventListener('pointerup', onWindowPointerUp)
   window.addEventListener('pointercancel', onWindowPointerCancel)
@@ -1449,7 +1664,6 @@ function unbindPointerEvents() {
   el.removeEventListener('pointerdown', onPointerDown)
   el.removeEventListener('pointerleave', onHostPointerLeave)
   el.removeEventListener('contextmenu', onContextMenu)
-  el.removeEventListener('wheel', noteWheel, { capture: true })
   window.removeEventListener('pointermove', onWindowPointerMove)
   window.removeEventListener('pointerup', onWindowPointerUp)
   window.removeEventListener('pointercancel', onWindowPointerCancel)
@@ -1461,8 +1675,8 @@ function onWindowBlur() {
   stopPan()
   cancelGesture()
   clearPenNav()
+  stopErase()
   rawTouches.clear()
-  activePointers.clear()
   awaitAllUp = false
   spaceDown = false
   penActive = false
@@ -1475,7 +1689,8 @@ function applyInteractionState() {
   if (!map) return
   const locked = toolStore.viewLocked
   const freehand = toolStore.isFreehand
-  if (locked || freehand) map.dragPan.disable()
+  const eraseMode = toolStore.mode === 'erase'
+  if (locked || freehand || eraseMode) map.dragPan.disable()
   else map.dragPan.enable()
   if (locked) {
     map.scrollZoom.disable()
@@ -1485,13 +1700,13 @@ function applyInteractionState() {
     stopPan()
   } else {
     map.scrollZoom.enable()
-    // 手绘时禁用 Shift 框选缩放，避免与落笔操作抢鼠标
-    if (freehand) map.boxZoom.disable()
+    // 手绘 / 橡皮擦时禁用 Shift 框选缩放，避免与落笔 / 擦除操作抢鼠标
+    if (freehand || eraseMode) map.boxZoom.disable()
     else map.boxZoom.enable()
     if (toolStore.isDrawMode) map.doubleClickZoom.disable()
     else map.doubleClickZoom.enable()
   }
-  if (!freehand) {
+  if (!freehand && !eraseMode) {
     ringVisible.value = false
     ringMode.value = ''
   }
@@ -1503,6 +1718,7 @@ function rebuildMap() {
   stopPan()
   cancelGesture()
   clearPenNav()
+  stopErase()
   mapLoaded = false
   hoverPoint.value = null
   mapDragging.value = false
@@ -1568,6 +1784,10 @@ function rebuildMap() {
     mapDragging.value = true
     hoverPoint.value = null
     emit('interact')
+  })
+  // 视口改变后，橡皮擦的屏幕坐标投影失效，下次使用时重建
+  map.on('move', () => {
+    eraseShapes = null
   })
   // 滚轮缩放（含触控板/双指）也通知外层把底图缩略卡收成小控件；锁定时不再响应
   map.on('wheel', () => {
@@ -1856,8 +2076,8 @@ function panByKey(dx: number, dy: number) {
 function onKey(e: KeyboardEvent) {
   // 焦点在输入框（任务重命名等）时不抢键
   if (isEditableTarget(e.target)) return
-  if (e.code === 'Space' && toolStore.isFreehand) {
-    // 手绘模式：按住空格 + 拖动 = 临时平移地图（笔侧键/中键同样可平移）
+  if (e.code === 'Space' && (toolStore.isFreehand || toolStore.mode === 'erase')) {
+    // 手绘 / 橡皮擦模式：按住空格 + 拖动 = 临时平移地图（笔侧键/中键同样可平移）
     if (!e.repeat) {
       spaceDown = true
       e.preventDefault()
@@ -1866,7 +2086,7 @@ function onKey(e: KeyboardEvent) {
   }
   // 焦点在侧栏 / 弹窗 / 诊断面板时不抢方向键与快捷键
   const focusEl = e.target as HTMLElement | null
-  const inPanel = !!focusEl?.closest?.('aside,[role="dialog"],.pointer-debug')
+  const inPanel = !!focusEl?.closest?.('aside,[role="dialog"]')
   if (!inPanel && !e.ctrlKey && !e.metaKey && !e.altKey) {
     if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
       e.preventDefault()
@@ -1881,6 +2101,11 @@ function onKey(e: KeyboardEvent) {
     if (e.key === 'h' || e.key === 'H') {
       e.preventDefault()
       toolStore.setMode(toolStore.isFreehand ? 'pan' : 'freehand')
+      return
+    }
+    if (e.key === 'e' || e.key === 'E') {
+      e.preventDefault()
+      toolStore.setMode(toolStore.mode === 'erase' ? 'pan' : 'erase')
       return
     }
     if (e.key === 'ArrowUp') {
@@ -1925,9 +2150,9 @@ function onKey(e: KeyboardEvent) {
       if (toolStore.isMeasure && toolStore.measureFinished) return
       e.preventDefault()
       undoPoint()
-    } else if (freehandUndo.length && !toolStore.isDrawing && !stroke) {
+    } else if (undoStack.length && !toolStore.isDrawing && !stroke) {
       e.preventDefault()
-      undoFreehand()
+      undoLast()
     }
   }
 }
@@ -1958,6 +2183,7 @@ watch(() => toolStore.cursor, () => {
 watch(() => toolStore.mode, () => {
   cancelVertexDrag()
   cancelStroke()
+  stopErase()
   stopPan()
   cancelGesture()
   clearPenNav()
@@ -1966,19 +2192,6 @@ watch(() => toolStore.mode, () => {
   syncDraft()
 })
 watch(() => toolStore.viewLocked, () => applyInteractionState())
-watch(() => toolStore.pointerDebug, (on) => {
-  if (!on) return
-  debugHistory.length = 0
-  lastDebugButtons = -1
-  lastDebugType = ''
-  lastDebugAt = 0
-  debugLast = null
-  debugWheel.count = 0
-  debugWheel.at = 0
-  debugContextCount = 0
-  toolStore.setPointerInfo('')
-  for (const k of Object.keys(debugSeen) as (keyof typeof debugSeen)[]) debugSeen[k] = false
-})
 watch(() => toolStore.measureFinished, () => syncDraft())
 watch(() => toolStore.draft.length, () => syncDraft())
 // 底图切换 → 重建地图（视口与图层栈由 store 恢复）
@@ -2008,7 +2221,7 @@ const ready = computed(() => !!sourceStore.active)
 <template>
   <div class="relative h-full w-full bg-muted">
     <div ref="container"
-      :class="['h-full w-full', toolStore.isMeasure && 'measure-cursor', toolStore.isFreehand && 'freehand-cursor']" />
+      :class="['h-full w-full', toolStore.isMeasure && 'measure-cursor', toolStore.isFreehand && 'freehand-cursor', toolStore.mode === 'erase' && 'erase-cursor']" />
     <div v-if="!ready" class="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
       正在初始化图源…
     </div>
@@ -2021,6 +2234,17 @@ const ready = computed(() => !!sourceStore.active)
       </template>
     </div>
 
+    <!-- 橡皮擦模式提示条：说明 + 一键清空当前图层（保留图层与样式，可撤销） -->
+    <div v-if="toolStore.mode === 'erase'" class="erase-bar"
+      @mousedown.stop @dblclick.stop @contextmenu.stop @wheel.stop>
+      <span>橡皮擦：按住鼠标拖动，轨迹触及到的要素即删除 · 空格拖动平移 · Ctrl+Z 撤销 · Esc 退出</span>
+      <Button variant="secondary" class="h-7 shrink-0 px-2 text-xs"
+        :title="layerStore.active ? `清空「${layerStore.active.name}」的 ${activeFeatureCount} 个要素（可撤销）` : '没有活动图层'"
+        @click="clearActiveLayer">
+        <Trash2 class="size-3" /> 清空当前图层<template v-if="activeFeatureCount">（{{ activeFeatureCount }}）</template>
+      </Button>
+    </div>
+
     <!-- 手绘模式提示：操作说明 + 未检测到数位板时的提醒（鼠标也能画，不阻断操作） -->
     <div v-if="toolStore.isFreehand"
       class="pointer-events-none absolute left-1/2 top-3 z-10 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-col items-center gap-1.5">
@@ -2029,25 +2253,13 @@ const ready = computed(() => !!sourceStore.active)
       </div>
       <div v-if="!toolStore.penSeen" class="pen-hint">
         <Tablet class="size-3.5 shrink-0" />
-        <span>未检测到数位板：现在可用鼠标手绘；若数位板已连接仍见此提示，请检查 Wacom 驱动是否启用 Windows Ink（可在「文件 → 笔/手指检测」查看）</span>
+        <span>未检测到数位板：现在可用鼠标手绘；若数位板已连接仍见此提示，请检查 Wacom 驱动是否启用 Windows Ink</span>
       </div>
     </div>
 
     <!-- 手绘笔尖圆环：笔悬停时跟随笔尖；靠近起点可闭合成面时变大变绿 -->
     <div v-show="ringVisible" ref="penRingEl"
-      :class="['pen-ring', ringMode === 'close' && 'pen-ring-close']" />
-
-    <!-- 临时诊断：笔 / 手指 / 鼠标原始指针读数（文件菜单开启，确认数位板驱动是否按原生方式上报） -->
-    <div v-if="toolStore.pointerDebug" class="pointer-debug">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-medium">笔 / 手指检测（临时）</span>
-        <button type="button" class="pointer-debug-close" title="关闭" @click="toolStore.togglePointerDebug()">
-          <X class="size-3.5" />
-        </button>
-      </div>
-      <pre class="pointer-debug-body">{{ toolStore.pointerInfo || '把笔悬停或触碰画布、单指碰一下、双指捏合/平移一下…这里会实时显示收到的指针类型与同时触点数。' }}</pre>
-      <div class="pointer-debug-tip">测侧键：笔悬停在画布上，①按一下上/下侧键看「button / buttons」；②按住下侧键在画布上拖动（Wacom 默认 Pan/Scroll）看「滚轮」行的 Δx / Δy 与「250ms 内有笔事件」；③普通鼠标滚轮作对照（应显示 Δy≈±100、有笔事件=否）。用完可在「文件」菜单关闭。</div>
-    </div>
+      :class="['pen-ring', ringMode === 'close' && 'pen-ring-close', ringMode === 'erase' && 'pen-ring-erase']" />
 
     <!-- 量测卡片：进行中可撤销/完成/取消；完成后保留结果，可复制/清除并可拖动节点微调 -->
     <div v-if="measureInfo" class="measure-card" @mousedown.stop @dblclick.stop @contextmenu.stop @wheel.stop>

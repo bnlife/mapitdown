@@ -700,6 +700,15 @@
   border-color: #16a34a;
   background: rgb(22 163 74 / 0.18);
 }
+/* 橡皮擦命中范围指示：直径 = 2 × ERASE_RADIUS（20px），与删除判定一致 */
+.pen-ring-erase {
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-color: #ef4444;
+  background: rgb(239 68 68 / 0.12);
+  z-index: 9;
+}
 
 /* 手绘提示第二行：未检测到数位板（鼠标仍可绘制，不阻断） */
 .pen-hint {
@@ -754,49 +763,30 @@
   box-shadow: 0 0 0 2px rgb(0 0 0 / 0.1);
 }
 
-/* 临时诊断面板：笔 / 手指 / 鼠标读数 */
-.pointer-debug {
+/* 橡皮擦模式：光标 + 顶部操作条（说明 + 清空当前图层） */
+.erase-cursor canvas {
+  cursor: crosshair;
+}
+.erase-bar {
   position: absolute;
-  left: 12px;
-  top: 52px;
-  z-index: 14;
-  width: 336px;
+  left: 50%;
+  top: 12px;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
   max-width: calc(100% - 24px);
-  padding: 8px 10px;
+  padding: 5px 6px 5px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--card);
-  color: var(--card-foreground);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
-}
-.pointer-debug-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  color: var(--muted-foreground);
-}
-.pointer-debug-close:hover {
-  background: var(--hover);
   color: var(--foreground);
-}
-.pointer-debug-body {
-  margin: 6px 0;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--muted);
-  font-family: ui-monospace, Consolas, "Cascadia Mono", monospace;
-  font-size: 11px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.pointer-debug-tip {
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.5;
-  color: var(--muted-foreground);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+  transform: translateX(-50%);
 }
 
 /* 样式面板：色块 / 线型分段 / 外描边色 / 数值 */

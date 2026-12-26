@@ -64,8 +64,8 @@ function onVisibility() {
 }
 
 watch(() => tool.mode, (m) => {
-  // 量测不需要图层面板，不自动展开侧栏，把画布留给测量
-  if (m !== 'pan' && !tool.isMeasure && !tool.focusMode) {
+  // 量测与橡皮擦不需要图层面板，不自动展开侧栏，把画布留给它们
+  if (m !== 'pan' && m !== 'erase' && !tool.isMeasure && !tool.focusMode) {
     panelTab.value = 'layers'
     sidebarOpen.value = true
   }

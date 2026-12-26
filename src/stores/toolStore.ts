@@ -16,9 +16,6 @@ interface State {
   viewLocked: boolean
   /** 本次会话是否收到过数位板笔事件（pointerType === 'pen'）；用于「未检测到数位板」提示 */
   penSeen: boolean
-  /** 临时诊断：显示笔 / 手指 / 鼠标原始事件读数 */
-  pointerDebug: boolean
-  pointerInfo: string
 }
 
 export const useToolStore = defineStore('tool', {
@@ -32,12 +29,10 @@ export const useToolStore = defineStore('tool', {
     measureFinished: false,
     viewLocked: false,
     penSeen: false,
-    pointerDebug: false,
-    pointerInfo: '',
   }),
 
   getters: {
-    /** 逐点点击类绘制 / 量测（不含手绘） */
+    /** 逐点点击类绘制 / 量测（不含手绘与橡皮擦） */
     isDrawing(state): boolean {
       return ['point', 'line', 'polygon', 'measure-line', 'measure-polygon'].includes(state.mode)
     },
@@ -95,13 +90,6 @@ export const useToolStore = defineStore('tool', {
     },
     markPenSeen() {
       if (!this.penSeen) this.penSeen = true
-    },
-    togglePointerDebug() {
-      this.pointerDebug = !this.pointerDebug
-      if (!this.pointerDebug) this.pointerInfo = ''
-    },
-    setPointerInfo(text: string) {
-      this.pointerInfo = text
     },
   },
 })

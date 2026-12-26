@@ -153,7 +153,7 @@ export interface TaskList {
   tasks: TaskMeta[]
 }
 
-export type ToolMode = 'pan' | 'freehand' | 'point' | 'line' | 'polygon' | 'measure-line' | 'measure-polygon'
+export type ToolMode = 'pan' | 'freehand' | 'erase' | 'point' | 'line' | 'polygon' | 'measure-line' | 'measure-polygon'
 
 export const DEFAULT_STYLE: LayerStyle = {
   color: '#2563eb',

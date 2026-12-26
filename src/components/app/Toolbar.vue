@@ -4,7 +4,7 @@ import type { Component } from 'vue'
 import {
   Ruler, AreaChart, ChevronDown, FolderOpen, Save, Upload,
   FileImage, FileJson, Database, Moon, Sun, Maximize2,
-  CircleDot, Spline, Pentagon, ListTodo, Pencil, Tablet,
+  CircleDot, Spline, Pentagon, ListTodo, Pencil, Eraser,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import {
@@ -37,15 +37,17 @@ const tasks = useTaskStore()
 const managerOpen = ref(false)
 const tasksOpen = ref(false)
 
-/** 几何工具（图标化，悬停出文字）：手绘（数位板/鼠标拖拽）在前，逐点点击的点/线/面在后。 */
+/** 几何工具（图标化，悬停出文字）：手绘（数位板/鼠标拖拽）右侧紧挨橡皮擦，再排逐点点击的点/线/面。 */
 const modes: { mode: ToolMode; label: string; icon: Component }[] = [
   { mode: 'freehand', label: '手绘', icon: Pencil },
+  { mode: 'erase', label: '橡皮擦', icon: Eraser },
   { mode: 'point', label: '画点', icon: CircleDot },
   { mode: 'line', label: '画线', icon: Spline },
   { mode: 'polygon', label: '画面', icon: Pentagon },
 ]
 function modeTip(m: ToolMode): string {
   if (m === 'freehand') return tool.mode === 'freehand' ? '手绘中 · 点击退出（H）' : '手绘（数位板或鼠标，快捷键 H）'
+  if (m === 'erase') return tool.mode === 'erase' ? '橡皮擦中 · 点击退出（E）' : '橡皮擦（按住拖动，轨迹触及的要素即删除，快捷键 E）'
   const hit = modes.find((x) => x.mode === m)
   return hit ? hit.label : m
 }
@@ -165,10 +167,6 @@ async function doExportGeojson() {
         <DropdownMenuSeparator />
         <DropdownMenuItem @select="() => { managerOpen = true }">
           <Database class="size-4" /> 管理图源
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem @select="() => tool.togglePointerDebug()">
-          <Tablet class="size-4" /> {{ tool.pointerDebug ? '关闭笔/手指检测' : '笔/手指检测（临时）' }}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem @select="() => tool.toggleFocus()">
