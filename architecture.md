@@ -26,6 +26,7 @@ src/
 │   │   ├── BasemapPicker.vue ← 底图缩略图控件唤出的网格卡片浮层（单选底图）
 │   │   ├── MapControls.vue  ← 画布右上角控件列（缩放下方）：图钉视野锁定
 │   │   └── StylePanel.vue   ← 活动图层样式：按几何类型分点/线/面三组，档位选项 + 实时预览 + 「更多」折叠精确滑块
+│   ├── style/               ← 样式面板公用小控件（阶段 40 抽取）：SegmentedRow（分段槽 + 线型图标选项）、SwatchPicker（色板行）、SliderField（更多里的滑块行）
 │   ├── ui/                  ← shadcn-vue 组件源码
 │   └── (无 Toolstrip / SourcesPanel，图标条与图源面板已移除)
 ├── stores/
@@ -387,3 +388,12 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 - **`toolStore.eraseReturn`**：右键从作画模式进橡皮擦时记住原画笔，再右键返回；任何显式 `setMode()`（顶栏按钮 / 快捷键 / Esc）都会清空它，手动进橡皮擦再右键回 `pan`。`DRAW_TOOLS` 为 `freehand / point / line / polygon`，量测与浏览不参与。
 - **绘制图层命名与归属**：`layerStore.nextDrawLayerName()` 生成「绘制图层」「绘制图层 2 …」唯一名；`newDrawLayer()` = `addLayer({ collection: 空 FeatureCollection, kinds: [] })` 置顶 + 设为活动层 + `markDirty()`；`appendFeature()` 在无活动层或活动层是内置只读层时也用它建层。所有绘制仍只进当前活动图层，按主题分层由用户点顶部「＋ 新建图层」后切换活动层实现。
 - **重命名**：`layerStore.rename(id, name)` 去空白、空名 / 同名不写、成功后 `markDirty()` 才会自动保存；`LayersPanel.vue` 用 `editingId / editName / editInputEl` 行内 `<input class="layer-name-input">`，双击名称或行内铅笔进入，Enter / 失焦提交、Esc 取消；参考叠加层不可改名。
+
+
+### 样式控件公用组件（阶段 40）
+
+- `src/components/style/` 下三个纯展示组件供 `StylePanel.vue` 复用，CSS 仍用全局 `.style-row / .style-opts / .style-opt(-active) / .style-icon-opt(-active) / .style-swatch(-active) / .style-value`，不要改 class 名：
+  - `SegmentedRow.vue`：props `label / options: SegmentedOption[] / active: number / icon?: boolean`，emit `select(index)`；`icon` 时选项为线型小图标（根据 `dash` 画 `stroke-dasharray`）。选中按 `active` 下标匹配，调用方用 `presetIndex(...)` 或 `findIndex` 计算。
+  - `SwatchPicker.vue`：props `label / modelValue / palette?`（默认 `COLOR_PALETTE`），emit `update:modelValue(color)`。
+  - `SliderField.vue`：props `label / value / display / min / max / step`，emit `update:modelValue(number)`；`display` 由调用方格式化（`%` / `px`）。
+- `StylePanel.vue` 的选项数组 `*_OPTS` 统一由 `presetOptions(presets, title)` 生成，点/线共用 `setColor / setWidthPreset / setOpacityPreset / setWidth / setOpacity`，面仍走 `areaBase(g)` 补全旧字段。

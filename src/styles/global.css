@@ -71,16 +71,6 @@
   .panel-label {
     @apply text-sm text-muted-foreground;
   }
-  .zoom-limit {
-    @apply shrink-0 rounded px-1 text-sm tabular-nums text-muted-foreground;
-    opacity: 0.7;
-  }
-  .tool-btn {
-    @apply flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-hover hover:text-foreground;
-  }
-  .tool-btn-active {
-    @apply bg-accent text-accent-foreground;
-  }
 }
 
 :root {

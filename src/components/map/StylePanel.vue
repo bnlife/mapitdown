@@ -1,20 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch, type Component } from 'vue'
 import { ChevronDown, ChevronRight, Circle, Minus, Pentagon } from 'lucide-vue-next'
-import { Slider } from '@/components/ui/slider'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import SegmentedRow, { type SegmentedOption } from '@/components/style/SegmentedRow.vue'
+import SliderField from '@/components/style/SliderField.vue'
+import SwatchPicker from '@/components/style/SwatchPicker.vue'
 import { useLayerStore } from '@/stores/layerStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useToolStore } from '@/stores/toolStore'
 import { COLOR_PALETTE } from '@/types'
-import type { DashStyle, GeometryKind, LayerStyle } from '@/types'
+import type { GeometryKind, LayerStyle } from '@/types'
 import {
   AREA_STROKE_PRESETS, CASING_DARK, CASING_WHITE, DASH_OPTIONS, FILL_PRESETS, LINE_WIDTH_PRESETS,
   OPACITY_PRESETS, POINT_SIZE_PRESETS, casingChoice, defaultStyleForKind, isAreaKind, isLineKind,
   presetIndex, resolveAreaStyle, resolveLineStyle, resolvePointStyle,
   type CasingChoice, type StylePreset,
 } from '@/lib/style'
-import { cn } from '@/lib/utils'
 
 type GroupKey = 'point' | 'line' | 'area'
 
@@ -81,10 +82,6 @@ function ar(g: StyleGroup) {
   return resolveAreaStyle(styleOf(g))
 }
 
-function first(v: number[] | undefined, fallback: number): number {
-  return Array.isArray(v) && v.length ? v[0] : fallback
-}
-
 // ---- 档位命中容差（旧工程的非标准值落在档位附近即视为该档；差太远不高亮，也不改数据） ----
 const TOL_WIDTH = 0.6
 const TOL_OPACITY = 0.08
@@ -96,40 +93,44 @@ const CASING_OPTIONS: { value: CasingChoice; label: string }[] = [
   { value: 'dark', label: '深边' },
 ]
 
-// ---- 点 ----
-function pointColor(g: StyleGroup, color: string) {
+// ---- 分段选项（文字档位带悬停 title 显示真实值；线型为图标选项） ----
+function presetOptions(presets: StylePreset[], title: (p: StylePreset) => string): SegmentedOption[] {
+  return presets.map((p) => ({ label: p.label, title: title(p) }))
+}
+const POINT_SIZE_OPTS = presetOptions(POINT_SIZE_PRESETS, (p) => `${(p.value + 2) * 2} px`)
+const LINE_WIDTH_OPTS = presetOptions(LINE_WIDTH_PRESETS, (p) => `${p.value} px`)
+const AREA_STROKE_OPTS = presetOptions(AREA_STROKE_PRESETS, (p) => (p.value > 0 ? `${p.value} px` : '无'))
+const OPACITY_OPTS = presetOptions(OPACITY_PRESETS, (p) => `${Math.round(p.value * 100)}%`)
+const FILL_OPTS = presetOptions(FILL_PRESETS, (p) => `${Math.round(p.value * 100)}%`)
+const CASING_OPTS: SegmentedOption[] = CASING_OPTIONS.map((o) => ({ label: o.label }))
+const DASH_OPTS: SegmentedOption[] = DASH_OPTIONS.map((d) => ({ label: d.label, title: d.label, dash: d.value }))
+
+function casingIndex(choice: CasingChoice): number {
+  return CASING_OPTIONS.findIndex((o) => o.value === choice)
+}
+function dashIndex(dash: string): number {
+  return DASH_OPTIONS.findIndex((d) => d.value === dash)
+}
+
+// ---- 点 / 线共用字段 ----
+function setColor(g: StyleGroup, color: string) {
   patch(g, { color })
 }
-function pointSizeSet(g: StyleGroup, p: StylePreset) {
+function setWidthPreset(g: StyleGroup, p: StylePreset) {
   patch(g, { width: p.value })
 }
-function pointOpacitySet(g: StyleGroup, p: StylePreset) {
+function setOpacityPreset(g: StyleGroup, p: StylePreset) {
   patch(g, { opacity: p.value })
 }
-function pointOpacity(g: StyleGroup, v: number[] | undefined) {
-  patch(g, { opacity: first(v, pt(g).opacity) })
+function setWidth(g: StyleGroup, v: number) {
+  patch(g, { width: v })
 }
-function pointWidth(g: StyleGroup, v: number[] | undefined) {
-  patch(g, { width: first(v, styleOf(g).width) })
+function setOpacity(g: StyleGroup, v: number) {
+  patch(g, { opacity: v })
 }
 
 // ---- 线 ----
-function lineColor(g: StyleGroup, color: string) {
-  patch(g, { color })
-}
-function lineWidthSet(g: StyleGroup, p: StylePreset) {
-  patch(g, { width: p.value })
-}
-function lineOpacitySet(g: StyleGroup, p: StylePreset) {
-  patch(g, { opacity: p.value })
-}
-function lineOpacity(g: StyleGroup, v: number[] | undefined) {
-  patch(g, { opacity: first(v, ln(g).opacity) })
-}
-function lineWidth(g: StyleGroup, v: number[] | undefined) {
-  patch(g, { width: first(v, ln(g).width) })
-}
-function lineDash(g: StyleGroup, dash: DashStyle) {
+function lineDash(g: StyleGroup, dash: LayerStyle['dash']) {
   patch(g, { dash })
 }
 function lineCasingOf(g: StyleGroup): CasingChoice {
@@ -169,7 +170,7 @@ function areaStrokeColor(g: StyleGroup, color: string) {
 function areaStrokeWidthSet(g: StyleGroup, p: StylePreset) {
   patch(g, { ...areaBase(g), strokeWidth: p.value })
 }
-function areaStrokeDash(g: StyleGroup, dash: DashStyle) {
+function areaStrokeDash(g: StyleGroup, dash: LayerStyle['dash']) {
   patch(g, { ...areaBase(g), strokeDash: dash })
 }
 function areaStrokeCasingOf(g: StyleGroup): CasingChoice {
@@ -182,11 +183,11 @@ function areaStrokeCasing(g: StyleGroup, choice: CasingChoice) {
   }
   patch(g, { ...areaBase(g), strokeCasing: true, casingColor: choice === 'dark' ? CASING_DARK : CASING_WHITE })
 }
-function areaFillOpacity(g: StyleGroup, v: number[] | undefined) {
-  patch(g, { ...areaBase(g), fillOpacity: first(v, ar(g).fillOpacity) })
+function areaFillOpacity(g: StyleGroup, v: number) {
+  patch(g, { ...areaBase(g), fillOpacity: v })
 }
-function areaStrokeWidth(g: StyleGroup, v: number[] | undefined) {
-  patch(g, { ...areaBase(g), strokeWidth: first(v, ar(g).strokeWidth) })
+function areaStrokeWidth(g: StyleGroup, v: number) {
+  patch(g, { ...areaBase(g), strokeWidth: v })
 }
 
 // ---- 每组底部「更多」：折叠保留原来的精确滑块（px / 百分比） ----
@@ -212,14 +213,10 @@ function previewAreaWidth(w: number): number {
 function previewFill(f: number): number {
   return clamp(f * 1.4 + 0.18, 0.32, 0.8)
 }
-function previewDash(dash: DashStyle, w: number): string | undefined {
+function previewDash(dash: LayerStyle['dash'], w: number): string | undefined {
   if (dash === 'solid') return undefined
   if (dash === 'dotted') return `0.1 ${Math.max(2, w * 1.8)}`
   return `${Math.max(2.4, w * 2.2)} ${Math.max(1.8, w * 1.6)}`
-}
-function iconDash(dash: DashStyle): string | undefined {
-  if (dash === 'solid') return undefined
-  return dash === 'dashed' ? '5 3' : '0.1 3.4'
 }
 
 // ---- 自动定位到当前工具 / 刚画完的要素对应分组 ----
@@ -329,206 +326,88 @@ defineExpose({ focusGroup })
             </button>
 
             <template v-if="expandedGroup === g.key">
-            <!-- ===== 点 ===== -->
-            <template v-if="g.key === 'point'">
-              <div>
-                <span class="panel-label">颜色</span>
-                <div class="mt-1.5 flex flex-wrap gap-1.5">
-                  <button v-for="c in COLOR_PALETTE" :key="c" type="button"
-                    :class="cn('style-swatch', pt(g).color === c && 'style-swatch-active')"
-                    :style="{ backgroundColor: c }" :title="c" @click="pointColor(g, c)" />
-                </div>
-              </div>
-              <div class="style-row">
-                <span class="style-row-label">大小</span>
-                <div class="style-opts">
-                  <button v-for="(p, i) in POINT_SIZE_PRESETS" :key="p.label" type="button"
-                    :class="['style-opt', presetIndex(POINT_SIZE_PRESETS, styleOf(g).width, TOL_WIDTH) === i && 'style-opt-active']"
-                    :title="`${(p.value + 2) * 2} px`" @click="pointSizeSet(g, p)">{{ p.label }}</button>
-                </div>
-              </div>
-              <div class="style-row">
-                <span class="style-row-label">透明度</span>
-                <div class="style-opts">
-                  <button v-for="(p, i) in OPACITY_PRESETS" :key="p.label" type="button"
-                    :class="['style-opt', presetIndex(OPACITY_PRESETS, pt(g).opacity, TOL_OPACITY) === i && 'style-opt-active']"
-                    :title="`${Math.round(p.value * 100)}%`" @click="pointOpacitySet(g, p)">{{ p.label }}</button>
-                </div>
-              </div>
-            </template>
-
-            <!-- ===== 线 ===== -->
-            <template v-else-if="g.key === 'line'">
-              <div>
-                <span class="panel-label">颜色</span>
-                <div class="mt-1.5 flex flex-wrap gap-1.5">
-                  <button v-for="c in COLOR_PALETTE" :key="c" type="button"
-                    :class="cn('style-swatch', ln(g).color === c && 'style-swatch-active')"
-                    :style="{ backgroundColor: c }" :title="c" @click="lineColor(g, c)" />
-                </div>
-              </div>
-              <div class="style-row">
-                <span class="style-row-label">粗细</span>
-                <div class="style-opts">
-                  <button v-for="(p, i) in LINE_WIDTH_PRESETS" :key="p.label" type="button"
-                    :class="['style-opt', presetIndex(LINE_WIDTH_PRESETS, ln(g).width, TOL_WIDTH) === i && 'style-opt-active']"
-                    :title="`${p.value} px`" @click="lineWidthSet(g, p)">{{ p.label }}</button>
-                </div>
-              </div>
-              <div class="style-row">
-                <span class="style-row-label">线型</span>
-                <div class="style-opts">
-                  <button v-for="d in DASH_OPTIONS" :key="d.value" type="button"
-                    :class="['style-icon-opt', ln(g).dash === d.value && 'style-icon-opt-active']"
-                    :title="d.label" @click="lineDash(g, d.value)">
-                    <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
-                      <line x1="2" y1="6" x2="20" y2="6" stroke="currentColor" stroke-width="2"
-                        :stroke-dasharray="iconDash(d.value)" stroke-linecap="round" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-              <div class="style-row">
-                <span class="style-row-label">透明度</span>
-                <div class="style-opts">
-                  <button v-for="(p, i) in OPACITY_PRESETS" :key="p.label" type="button"
-                    :class="['style-opt', presetIndex(OPACITY_PRESETS, ln(g).opacity, TOL_OPACITY) === i && 'style-opt-active']"
-                    :title="`${Math.round(p.value * 100)}%`" @click="lineOpacitySet(g, p)">{{ p.label }}</button>
-                </div>
-              </div>
-              <div class="style-row">
-                <span class="style-row-label">描边</span>
-                <div class="style-opts">
-                  <button v-for="o in CASING_OPTIONS" :key="o.value" type="button"
-                    :class="['style-opt', lineCasingOf(g) === o.value && 'style-opt-active']"
-                    @click="lineCasing(g, o.value)">{{ o.label }}</button>
-                </div>
-              </div>
-            </template>
-
-            <!-- ===== 面 ===== -->
-            <template v-else>
-              <div>
-                <span class="panel-label">填充色</span>
-                <div class="mt-1.5 flex flex-wrap gap-1.5">
-                  <button v-for="c in COLOR_PALETTE" :key="`f-${c}`" type="button"
-                    :class="cn('style-swatch', ar(g).fillColor === c && 'style-swatch-active')"
-                    :style="{ backgroundColor: c }" :title="c" @click="areaFillColor(g, c)" />
-                </div>
-              </div>
-              <div class="style-row">
-                <span class="style-row-label">浓度</span>
-                <div class="style-opts">
-                  <button v-for="(p, i) in FILL_PRESETS" :key="p.label" type="button"
-                    :class="['style-opt', presetIndex(FILL_PRESETS, ar(g).fillOpacity, TOL_FILL) === i && 'style-opt-active']"
-                    :title="`${Math.round(p.value * 100)}%`" @click="areaFillOpacitySet(g, p)">{{ p.label }}</button>
-                </div>
-              </div>
-
-              <div class="style-divider" />
-
-              <div>
-                <span class="panel-label">边线色</span>
-                <div class="mt-1.5 flex flex-wrap gap-1.5">
-                  <button v-for="c in COLOR_PALETTE" :key="`s-${c}`" type="button"
-                    :class="cn('style-swatch', ar(g).strokeColor === c && 'style-swatch-active')"
-                    :style="{ backgroundColor: c }" :title="c" @click="areaStrokeColor(g, c)" />
-                </div>
-              </div>
-              <div class="style-row">
-                <span class="style-row-label">边线</span>
-                <div class="style-opts">
-                  <button v-for="(p, i) in AREA_STROKE_PRESETS" :key="p.label" type="button"
-                    :class="['style-opt', presetIndex(AREA_STROKE_PRESETS, ar(g).strokeWidth, TOL_WIDTH) === i && 'style-opt-active']"
-                    :title="p.value > 0 ? `${p.value} px` : '无'" @click="areaStrokeWidthSet(g, p)">{{ p.label }}</button>
-                </div>
-              </div>
-              <template v-if="ar(g).strokeWidth > 0">
-                <div class="style-row">
-                  <span class="style-row-label">线型</span>
-                  <div class="style-opts">
-                    <button v-for="d in DASH_OPTIONS" :key="d.value" type="button"
-                      :class="['style-icon-opt', ar(g).strokeDash === d.value && 'style-icon-opt-active']"
-                      :title="d.label" @click="areaStrokeDash(g, d.value)">
-                      <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
-                        <line x1="2" y1="6" x2="20" y2="6" stroke="currentColor" stroke-width="2"
-                          :stroke-dasharray="iconDash(d.value)" stroke-linecap="round" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-                <div class="style-row">
-                  <span class="style-row-label">描边</span>
-                  <div class="style-opts">
-                    <button v-for="o in CASING_OPTIONS" :key="o.value" type="button"
-                      :class="['style-opt', areaStrokeCasingOf(g) === o.value && 'style-opt-active']"
-                      @click="areaStrokeCasing(g, o.value)">{{ o.label }}</button>
-                  </div>
-                </div>
-              </template>
-            </template>
-
-            <!-- 精确调整：低频需求折叠在「更多」里，保留原滑块与真实数值 -->
-            <button type="button" class="style-more" :title="moreOpen[g.key] ? '收起' : '精确调整'"
-              @click="toggleMore(g.key)">
-              <ChevronRight :class="['size-3 transition-transform', moreOpen[g.key] && 'rotate-90']" />更多
-            </button>
-            <div v-if="moreOpen[g.key]" class="flex flex-col gap-2 pt-0.5">
+              <!-- ===== 点 ===== -->
               <template v-if="g.key === 'point'">
-                <div>
-                  <div class="flex items-center justify-between">
-                    <span class="panel-label">透明度</span>
-                    <span class="style-value">{{ Math.round(pt(g).opacity * 100) }}%</span>
-                  </div>
-                  <Slider :model-value="[pt(g).opacity]" :min="0" :max="1" :step="0.05"
-                    @update:model-value="(v: number[] | undefined) => pointOpacity(g, v)" />
-                </div>
-                <div>
-                  <div class="flex items-center justify-between">
-                    <span class="panel-label">点径</span>
-                    <span class="style-value">{{ pt(g).radius * 2 }} px</span>
-                  </div>
-                  <Slider :model-value="[styleOf(g).width]" :min="1" :max="10" :step="0.5"
-                    @update:model-value="(v: number[] | undefined) => pointWidth(g, v)" />
-                </div>
+                <SwatchPicker label="颜色" :model-value="pt(g).color"
+                  @update:model-value="(c) => setColor(g, c)" />
+                <SegmentedRow label="大小" :options="POINT_SIZE_OPTS"
+                  :active="presetIndex(POINT_SIZE_PRESETS, styleOf(g).width, TOL_WIDTH)"
+                  @select="(i) => setWidthPreset(g, POINT_SIZE_PRESETS[i])" />
+                <SegmentedRow label="透明度" :options="OPACITY_OPTS"
+                  :active="presetIndex(OPACITY_PRESETS, pt(g).opacity, TOL_OPACITY)"
+                  @select="(i) => setOpacityPreset(g, OPACITY_PRESETS[i])" />
               </template>
+
+              <!-- ===== 线 ===== -->
               <template v-else-if="g.key === 'line'">
-                <div>
-                  <div class="flex items-center justify-between">
-                    <span class="panel-label">透明度</span>
-                    <span class="style-value">{{ Math.round(ln(g).opacity * 100) }}%</span>
-                  </div>
-                  <Slider :model-value="[ln(g).opacity]" :min="0" :max="1" :step="0.05"
-                    @update:model-value="(v: number[] | undefined) => lineOpacity(g, v)" />
-                </div>
-                <div>
-                  <div class="flex items-center justify-between">
-                    <span class="panel-label">线宽</span>
-                    <span class="style-value">{{ ln(g).width }} px</span>
-                  </div>
-                  <Slider :model-value="[ln(g).width]" :min="1" :max="12" :step="0.5"
-                    @update:model-value="(v: number[] | undefined) => lineWidth(g, v)" />
-                </div>
+                <SwatchPicker label="颜色" :model-value="ln(g).color"
+                  @update:model-value="(c) => setColor(g, c)" />
+                <SegmentedRow label="粗细" :options="LINE_WIDTH_OPTS"
+                  :active="presetIndex(LINE_WIDTH_PRESETS, ln(g).width, TOL_WIDTH)"
+                  @select="(i) => setWidthPreset(g, LINE_WIDTH_PRESETS[i])" />
+                <SegmentedRow label="线型" icon :options="DASH_OPTS" :active="dashIndex(ln(g).dash)"
+                  @select="(i) => lineDash(g, DASH_OPTIONS[i].value)" />
+                <SegmentedRow label="透明度" :options="OPACITY_OPTS"
+                  :active="presetIndex(OPACITY_PRESETS, ln(g).opacity, TOL_OPACITY)"
+                  @select="(i) => setOpacityPreset(g, OPACITY_PRESETS[i])" />
+                <SegmentedRow label="描边" :options="CASING_OPTS" :active="casingIndex(lineCasingOf(g))"
+                  @select="(i) => lineCasing(g, CASING_OPTIONS[i].value)" />
               </template>
+
+              <!-- ===== 面 ===== -->
               <template v-else>
-                <div>
-                  <div class="flex items-center justify-between">
-                    <span class="panel-label">填充浓度</span>
-                    <span class="style-value">{{ Math.round(ar(g).fillOpacity * 100) }}%</span>
-                  </div>
-                  <Slider :model-value="[ar(g).fillOpacity]" :min="0" :max="1" :step="0.05"
-                    @update:model-value="(v: number[] | undefined) => areaFillOpacity(g, v)" />
-                </div>
-                <div>
-                  <div class="flex items-center justify-between">
-                    <span class="panel-label">边线宽</span>
-                    <span class="style-value">{{ ar(g).strokeWidth }} px</span>
-                  </div>
-                  <Slider :model-value="[ar(g).strokeWidth]" :min="0" :max="12" :step="0.5"
-                    @update:model-value="(v: number[] | undefined) => areaStrokeWidth(g, v)" />
-                </div>
+                <SwatchPicker label="填充色" :model-value="ar(g).fillColor"
+                  @update:model-value="(c) => areaFillColor(g, c)" />
+                <SegmentedRow label="浓度" :options="FILL_OPTS"
+                  :active="presetIndex(FILL_PRESETS, ar(g).fillOpacity, TOL_FILL)"
+                  @select="(i) => areaFillOpacitySet(g, FILL_PRESETS[i])" />
+
+                <div class="style-divider" />
+
+                <SwatchPicker label="边线色" :model-value="ar(g).strokeColor"
+                  @update:model-value="(c) => areaStrokeColor(g, c)" />
+                <SegmentedRow label="边线" :options="AREA_STROKE_OPTS"
+                  :active="presetIndex(AREA_STROKE_PRESETS, ar(g).strokeWidth, TOL_WIDTH)"
+                  @select="(i) => areaStrokeWidthSet(g, AREA_STROKE_PRESETS[i])" />
+                <template v-if="ar(g).strokeWidth > 0">
+                  <SegmentedRow label="线型" icon :options="DASH_OPTS" :active="dashIndex(ar(g).strokeDash)"
+                    @select="(i) => areaStrokeDash(g, DASH_OPTIONS[i].value)" />
+                  <SegmentedRow label="描边" :options="CASING_OPTS" :active="casingIndex(areaStrokeCasingOf(g))"
+                    @select="(i) => areaStrokeCasing(g, CASING_OPTIONS[i].value)" />
+                </template>
               </template>
-            </div>
+
+              <!-- 精确调整：低频需求折叠在「更多」里，保留原滑块与真实数值 -->
+              <button type="button" class="style-more" :title="moreOpen[g.key] ? '收起' : '精确调整'"
+                @click="toggleMore(g.key)">
+                <ChevronRight :class="['size-3 transition-transform', moreOpen[g.key] && 'rotate-90']" />更多
+              </button>
+              <div v-if="moreOpen[g.key]" class="flex flex-col gap-2 pt-0.5">
+                <template v-if="g.key === 'point'">
+                  <SliderField label="透明度" :display="`${Math.round(pt(g).opacity * 100)}%`"
+                    :value="pt(g).opacity" :min="0" :max="1" :step="0.05"
+                    @update:model-value="(v) => setOpacity(g, v)" />
+                  <SliderField label="点径" :display="`${pt(g).radius * 2} px`"
+                    :value="styleOf(g).width" :min="1" :max="10" :step="0.5"
+                    @update:model-value="(v) => setWidth(g, v)" />
+                </template>
+                <template v-else-if="g.key === 'line'">
+                  <SliderField label="透明度" :display="`${Math.round(ln(g).opacity * 100)}%`"
+                    :value="ln(g).opacity" :min="0" :max="1" :step="0.05"
+                    @update:model-value="(v) => setOpacity(g, v)" />
+                  <SliderField label="线宽" :display="`${ln(g).width} px`"
+                    :value="ln(g).width" :min="1" :max="12" :step="0.5"
+                    @update:model-value="(v) => setWidth(g, v)" />
+                </template>
+                <template v-else>
+                  <SliderField label="填充浓度" :display="`${Math.round(ar(g).fillOpacity * 100)}%`"
+                    :value="ar(g).fillOpacity" :min="0" :max="1" :step="0.05"
+                    @update:model-value="(v) => areaFillOpacity(g, v)" />
+                  <SliderField label="边线宽" :display="`${ar(g).strokeWidth} px`"
+                    :value="ar(g).strokeWidth" :min="0" :max="12" :step="0.5"
+                    @update:model-value="(v) => areaStrokeWidth(g, v)" />
+                </template>
+              </div>
             </template>
           </div>
         </div>

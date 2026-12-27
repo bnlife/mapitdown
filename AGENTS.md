@@ -243,3 +243,12 @@ npm run tauri build  # 正式打包（release exe + NSIS 安装包）
 - **界面**：`LayersPanel.vue` 顶部新增 `.layer-new-btn`「＋ 新建图层」虚线按钮（空态时同样可见）；矢量图层行双击名称或点行内铅笔（`Pencil` 图标，仅 vector）进入行内编辑 `.layer-name-input`（Enter 保存、Esc 取消、失焦保存、空名不保存）；新建 / 重命名都即时反映到列表与自动保存；`removeRow` 清理正在编辑的行；叠加层（参考瓦片）不可新建命名 / 不可改名。空态文案「点上方『新建图层』，或顶栏叠加图标」。
 - **验证**：typecheck、9 文件 61 tests、build、`tauri build` 覆盖安装；安装版 CDP 核对：`H` 手绘右键单击 → 橡皮擦（条含「右键返回画笔」）→ 再右键回手绘；右键拖动 70px 不切换；画面模式右键 → 橡皮擦 → 再右键回画面；`E` 手动进入橡皮擦右键回浏览；点「新建图层」出现「绘制图层 2」并激活，画面后该层要素 1、底部 `2 叠加层 · 2 数据图层 · 1 个要素`；双击名进入输入框改名「水系笔记」Enter 保存、Esc 取消、铅笔进入清空后 Enter 空名不保存；任务自动保存文件含改名后的图层与要素。测试数据从 `.tools/backup-pre-stage39` 恢复并重启正常安装版。
 - **文档**：四件套 + 记忆日志同步。
+
+
+## 阶段 40：前端体检 + 样式面板「合并同类项」抽取（2026-12-27）
+
+- **体检结论**：产物 JS 1.66 MB（gzip 约 468 KB，Maplibre GL 占大头）+ CSS 约 134 KB，Tauri 本地加载，加载负担不重；真正偏重的是源码：`MapCanvas.vue` 2320 行占 `.vue` 总行数近四成，`global.css` 1061 行，`StylePanel.vue` 样式控件模板（`.style-row / .style-opts / .style-swatch`）大量手写重复。清理 3 个无人引用的废弃 CSS 类（`.zoom-limit / .tool-btn / .tool-btn-active`）。
+- **抽取公用样式控件**（`src/components/style/`，行为与 class 名不变）：`SegmentedRow.vue`（标签 + 分段槽，props `label / options / active / icon`，`icon` 时渲染 22×12 虚实图标，emit `select(index)`）、`SwatchPicker.vue`（标签 + 10 色色板，props `label / modelValue / palette?`，emit `update:modelValue`）、`SliderField.vue`（标签 + 值 + Slider，emit `update:modelValue(number)`）。`StylePanel.vue`（542 → 421 行 + 三控件合计 98 行）改为复用三者，并把点 / 线共用的颜色、粗细、透明度处理合并为 `setColor / setWidthPreset / setOpacityPreset / setWidth / setOpacity`，选项数组集中到 `POINT_SIZE_OPTS / LINE_WIDTH_OPTS / AREA_STROKE_OPTS / OPACITY_OPTS / FILL_OPTS / CASING_OPTS / DASH_OPTS`。
+- **暂未拆、留作后续体检项**（按收益/风险排序）：① `MapCanvas.vue` 拆分——图层→MapLibre 样式同步（可纯函数化）、橡皮擦命中、量测、双指/笔手势各成模块；② 弹窗壳 `AppDialog`（TasksDialog / SourceManagerDialog 仅头部差异）；③ 顶栏两段图标工具循环共用 `ModeGroup`；④ 提示条 `MapHintBar`（手绘 / 橡皮擦 / 量测）。原则：出现 ≥2 处且行为一致才抽，每步 typecheck + 单测 + 真机回归。
+- **验证**：`npm run typecheck`、9 文件 61 tests、`npm run build`、`npx tauri build` 覆盖安装；CDP 核对：样式面板默认展开线组、预览小样 1 个，线组 10 色板选中 `#2563eb`、点青色后选中变 `#0891b2`，互斥展开面组（20 个色块，选中填充 `#0891b2` / 边线 `#dc2626`），点「浓」后激活项 `浓 / 细 / 点线 / 无`，展开「更多」有 2 个滑块（`38% / 1 px`）。测试数据从 `.tools/backup-pre-stage40` 恢复并重启正常安装版。
+- **文档**：`AGENTS.md`、`architecture.md`、`.progress.md` 与记忆日志同步。
