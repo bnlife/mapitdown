@@ -13,7 +13,6 @@ import BasemapPicker from '@/components/map/BasemapPicker.vue'
 import BasemapFab from '@/components/map/BasemapFab.vue'
 import MapControls from '@/components/map/MapControls.vue'
 import MapCanvas from '@/components/map/MapCanvas.vue'
-import AddMenu from '@/components/map/AddMenu.vue'
 import LayersPanel from '@/components/map/LayersPanel.vue'
 import StylePanel from '@/components/map/StylePanel.vue'
 import { useToolStore } from '@/stores/toolStore'
@@ -119,7 +118,6 @@ onBeforeUnmount(() => {
                     :class="['panel-tab', panelTab === 'styles' && 'panel-tab-active']"
                     @click="panelTab = 'styles'">样式</Button>
                   <div class="ml-auto flex items-center gap-0.5">
-                    <AddMenu v-if="panelTab === 'layers'" />
                     <Button variant="ghost" size="icon" class="size-7" title="收起侧栏"
                       @click="sidebarOpen = false">
                       <X class="size-3.5" />

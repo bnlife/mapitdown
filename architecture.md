@@ -17,11 +17,11 @@ src/
 │   │   ├── Toolbar.vue      ← 顶栏：文件菜单（最左）/ 分段绘制模式（手绘、橡皮擦、点、线、面，橡皮擦紧挨手绘右侧）/ 分段量测 / 叠加层图标 chips
 │   │   ├── TasksDialog.vue  ← 任务管理弹窗（文件 → 管理任务）：切换/新建/就地重命名/行内删除确认
 │   │   ├── OverlayChips.vue ← 顶栏叠加层图标开关（chips，常驻展开，悬停 Tooltip 显字）
+│   │   ├── BuiltinMenu.vue  ← 顶栏内置专题数据集入口（Landmark 图标 + 按 group 分组下拉，添加/移除内置专题层）
 │   └── SourceManagerDialog.vue ← 自定义图源 / 缓存统计 / 清空缓存
 │   ├── map/
 │   │   ├── MapCanvas.vue    ← 核心：MapLibre 实例、tile:// 拦截、统一栈同步、名称标注 symbol 层、光标坐标提示、绘制与量测渲染/交互、手绘采样平滑抽稀与闭合、橡皮擦屏幕空间轨迹擦除与统一撤销栈、自实现双指手势、纯笔导航（笔拖平移/双击拖缩放/键盘）、测量卡
 │   │   ├── LayersPanel.vue  ← 统一图层栈：瓦片叠加层 + 数据图层混合排序（无独立面板头，头部操作在 App.vue 侧栏头）
-│   │   ├── AddMenu.vue      ← 侧栏「＋ 添加」统一入口：叠加层（多选）/ 内置专题数据 / 导入本地数据
 │   │   ├── BasemapFab.vue   ← 画布右下角底图切换控件（当前底图缩略图 + 底图名，点按打开 BasemapPicker）
 │   │   ├── BasemapPicker.vue ← 底图缩略图控件唤出的网格卡片浮层（单选底图）
 │   │   ├── MapControls.vue  ← 画布右上角控件列（缩放下方）：图钉视野锁定
@@ -116,7 +116,8 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 | 对象 | 入口 | 交互 | 状态来源 |
 |---|---|---|---|
 | 底图 | 画布右下角 `BasemapFab`（当前底图缩略图卡片）→ `BasemapPicker` 网格卡片浮层（标题「底图选择」，无多余徽标/说明） | 单选，实色边框 + 角标高亮，点选即切换并收起 | `sourceStore.activeId` |
-| 叠加层 | 顶栏 `OverlayChips` 一排快捷开关（常驻展开，折叠按钮已删）；侧栏头部「＋ 添加 ▾」`AddMenu`（叠加层 + 内置专题 + 导入数据） | 点 chip 即切换单个叠加层；下拉可勾多个，`@select` 里 `preventDefault` 保持菜单打开 | `overlayStore.hasSource(sourceId)` |
+| 叠加层 | 顶栏 `OverlayChips` 一排快捷开关（常驻展开，折叠按钮已删）；**阶段 37 起只此一处入口，不再在菜单重复** | 点 chip 即切换单个叠加层 | `overlayStore.hasSource(sourceId)` |
+| 内置专题 | 顶栏 `BuiltinMenu`（叠加层右侧 `Landmark` 图标下拉，按 `dataset.group` 分组） | 点数据集添加/移除内置专题矢量层；`@select` 里 `preventDefault` 保持菜单打开；按钮有内置层时高亮 | `layerStore.hasBuiltin(datasetId)` |
 
 底图卡片缩略图由 `src/lib/thumbnail.ts` 取 z2 的 8 张真实瓦片拼成，走现有 `get_tile` 缓存，不新增数据源、不给 `TileSource` 加字段、不需要 schema 迁移；加载失败降级为分类图标占位。叠加层点一下就作为 `r:` 行进统一栈，与数据图层同面板排序/显隐/透明度/删除，闭环不跨面板。同一目录项最多一层（`addFromSource` 幂等）；切换底图时上层全部保留。
 
@@ -301,7 +302,7 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 ### 内置专题数据层
 
 ```
-侧栏头部「＋ 添加 ▾」→ AddMenu 的「内置专题数据」
+顶栏内置专题图标（`BuiltinMenu.vue`，叠加层图标右侧）→ 下拉里的数据集
   → 点选数据集 → layerStore.addBuiltin(meta)（幂等：已有同 builtinId 层则选中）
   → loadBuiltin(id) 解析打包的 GeoJSON（import raw from '*.geojson?raw'，会话内缓存）
   → addLayer({ builtinId, attribution, color, collection, kinds:['Point'], bbox }) → 压入统一栈顶
@@ -338,7 +339,7 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 - **统一字号 14px**：`src/styles/global.css` 的 `@theme` 覆盖 Tailwind 字号变量（`--text-xs / sm / base / lg / xl = 0.875rem`，行高 1.45），自写 class 的字号全部 `14px`，vue-sonner toast 额外覆盖 14px；组件内不再写 `text-[10px]/[11px]/[13px]` 之类小字。层级用字重 / 颜色 / 间距表达，不靠缩小字号。
 - **全局语义 / 工具类**：TooltipContent、DialogTitle/Description、Button、Input、DropdownMenu 等 shadcn-vue 组件的 `text-xs/sm/lg` 由 `@theme` 覆盖自动变为 14px，无需逐个改组件。
 - **提示文案原则**：操作提示只写「做什么 + 关键快捷键」，一行内说完；Toast 的 description 只留撤销快捷键等必要补充；不把实现细节/长解释写进用户提示。主要提示：手绘「按住拖动绘制 · 首尾相接自动闭合 · Esc 退出」、橡皮擦「按住拖动擦除 · Ctrl+Z 撤销 · Esc 退出」、测距/测面积/逐点绘制「单击加点 · 双击/回车完成 · Esc 取消」、量测完成「拖动节点微调 · 单击空白重新测量 · Esc 清除」。
-- **适配尺寸**：`.style-row-label` 48px、`.style-opt` 28px、`.style-icon-opt` 40×28、`.panel-tab` 30px、`.task-new-btn / .task-confirm-btn` 28px、`.topbar-file-btn / .canvas-corner-btn` 32px、AddMenu `w-80`、图层透明度列 `w-10`；改字号时一并检查这些行高与列宽。
+- **适配尺寸**：`.style-row-label` 48px、`.style-opt` 28px、`.style-icon-opt` 40×28、`.panel-tab` 30px、`.task-new-btn / .task-confirm-btn` 28px、`.topbar-file-btn / .canvas-corner-btn` 32px、BuiltinMenu `w-80`、图层透明度列 `w-10`；改字号时一并检查这些行高与列宽。
 
 
 ### 侧栏叠加定位与控件让位（阶段 34）
@@ -362,3 +363,12 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 - **互斥折叠**：`StylePanel.vue` 的 `expandedGroup: Ref<GroupKey | null>` 控制同一时间只展开一组；组头 `.style-group-head` 是整行 `<button>`（图标 + 名称 + `.style-preview` 实时小样 + 旋转 `ChevronDown`，`aria-expanded`），点另一组自动切换、再点当前组可全部收起。`defaultGroup()` 优先 `lastAppendedKind` / 当前工具对应组，`focusGroup` 展开并滚动到该组；`watch(groups)` 处理组失效回退，`watch(layer.id)` 切图层时重置。折叠组的预览小样仍实时反映样式。
 - **分段槽**：每行 `.style-opts` 是一个整行浅灰圆角槽（`background: var(--muted)`，padding 2，gap 2，圆角 8）；`.style-opt` 与 `.style-icon-opt` 等分宽度（`flex: 1 1 0`，height 26），未选中透明底，选中态白底卡片色 + 微阴影。行标签列宽 48px，槽可用宽 207px（4 档每格 49px，3 档 66px），不要给按钮加会改变宽度的 font-weight。
 - **保留**：10 色色板、档位数值、每组「更多」里的精确滑块与 `presetIndex` 容差高亮逻辑均未改。
+
+
+### 内置专题入口与侧栏头部清理（阶段 37）
+
+- 侧栏头部 `sidebar-head` 只保留 `图层 / 样式` tab 与右侧收起 ✕，不再有「＋ 添加」`AddMenu.vue`（组件与 `.overlay-add-btn / .overlay-thumb` CSS 已删）；后续不要因新增数据入口再把下拉菜单塞回 288px 侧栏头。
+- 顶栏顺序：`文件 ▾` → 绘制分段 → 量测分段 → `OverlayChips` 叠加层图标 → 分隔线 → `BuiltinMenu`（`Landmark` 图标，`.overlay-chip` 尺寸 28×28，有内置层高亮，Tooltip「内置专题」且菜单打开时 `:disabled`）→ 弹性空白 → 图层按钮。
+- `BuiltinMenu.vue` 用 `computed` 把 `BUILTIN_DATASETS` 按 `group` 分组渲染（`DropdownMenuLabel` 为分组名，当前只有「文物古迹」）；数据项沿用 `layers.addBuiltin` 幂等添加 / 已有则 `layers.remove`，`@select` 里 `preventDefault()` 让菜单保持打开，方便连续勾选；菜单宽 `w-80`、`align="start"`。
+- 导入本地数据只留在「文件 ▾ → 导入本地数据」（`Toolbar.vue: doImport`，GeoJSON / JSON / CSV / TSV），不要在别处再复制入口。
+- 图层空态文案：`还没有图层` / `点顶栏叠加图标，或从文件菜单导入数据`。

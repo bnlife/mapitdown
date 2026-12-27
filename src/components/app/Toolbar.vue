@@ -15,6 +15,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import SourceManagerDialog from '@/components/app/SourceManagerDialog.vue'
 import TasksDialog from '@/components/app/TasksDialog.vue'
 import OverlayChips from '@/components/app/OverlayChips.vue'
+import BuiltinMenu from '@/components/app/BuiltinMenu.vue'
 import { useToolStore } from '@/stores/toolStore'
 import { useLayerStore } from '@/stores/layerStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -158,7 +159,7 @@ async function doExportGeojson() {
           <Save class="size-4" /> 另存工程副本
         </DropdownMenuItem>
         <DropdownMenuItem @select="() => doImport()">
-          <Upload class="size-4" /> 批量导入数据
+          <Upload class="size-4" /> 导入本地数据
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem @select="() => emit('export-png')">
@@ -210,6 +211,7 @@ async function doExportGeojson() {
     </div>
 
     <OverlayChips class="min-w-0" />
+    <BuiltinMenu />
 
     <Tooltip>
       <TooltipTrigger as-child>

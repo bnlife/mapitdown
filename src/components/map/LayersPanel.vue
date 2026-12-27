@@ -161,7 +161,7 @@ function onDrop(e: DragEvent, row: StackRow) {
         <div v-if="rows.length === 0"
           class="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
           <span class="text-muted-foreground">还没有图层</span>
-          <span class="text-muted-foreground">点「添加」叠加图层或导入数据</span>
+          <span class="text-muted-foreground">点顶栏叠加图标，或从文件菜单导入数据</span>
         </div>
 
         <div v-for="row in rows" :key="row.key"

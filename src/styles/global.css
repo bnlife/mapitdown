@@ -186,7 +186,7 @@
   font-weight: 500;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
 }
-/* 侧栏单头部：图层/样式 tab + 添加/收起操作 */
+/* 侧栏单头部：图层/样式 tab + 收起操作 */
 .sidebar-head {
   display: flex;
   flex: none;
@@ -272,32 +272,6 @@
   font-size: 14px;
 }
 /* 展开图层的入口：右上角、贴在缩放按钮左侧，侧栏打开时隐藏（用侧栏头部 X 收起） */
-
-/* 侧栏「＋ 添加」按钮 */
-.overlay-add-btn {
-  height: 30px;
-  gap: 3px;
-  padding: 0 7px;
-  font-size: 14px;
-  color: var(--muted-foreground);
-}
-.overlay-add-btn:hover {
-  color: var(--foreground);
-}
-.overlay-thumb {
-  flex: none;
-  width: 28px;
-  height: 20px;
-  overflow: hidden;
-  border: 0.5px solid var(--border);
-  border-radius: 3px;
-  background-color: var(--secondary);
-  background-image:
-    linear-gradient(45deg, var(--border) 25%, transparent 25%, transparent 75%, var(--border) 75%),
-    linear-gradient(45deg, var(--border) 25%, transparent 25%, transparent 75%, var(--border) 75%);
-  background-size: 8px 8px;
-  background-position: 0 0, 4px 4px;
-}
 
 /* 底图网格卡片 */
 .basemap-card {
