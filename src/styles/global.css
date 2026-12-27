@@ -511,13 +511,17 @@
   color: var(--muted-foreground);
   opacity: 0.55;
   cursor: grab;
+  touch-action: none;
+  user-select: none;
   transition: opacity 0.12s;
 }
 .layer-drag-handle:hover {
   opacity: 1;
 }
-.layer-drag-handle:active {
+.layer-drag-handle:active,
+.layer-drag-handle-active {
   cursor: grabbing;
+  opacity: 1;
 }
 .layer-row:hover {
   background: var(--hover);

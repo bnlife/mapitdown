@@ -252,3 +252,12 @@ npm run tauri build  # 正式打包（release exe + NSIS 安装包）
 - **暂未拆、留作后续体检项**（按收益/风险排序）：① `MapCanvas.vue` 拆分——图层→MapLibre 样式同步（可纯函数化）、橡皮擦命中、量测、双指/笔手势各成模块；② 弹窗壳 `AppDialog`（TasksDialog / SourceManagerDialog 仅头部差异）；③ 顶栏两段图标工具循环共用 `ModeGroup`；④ 提示条 `MapHintBar`（手绘 / 橡皮擦 / 量测）。原则：出现 ≥2 处且行为一致才抽，每步 typecheck + 单测 + 真机回归。
 - **验证**：`npm run typecheck`、9 文件 61 tests、`npm run build`、`npx tauri build` 覆盖安装；CDP 核对：样式面板默认展开线组、预览小样 1 个，线组 10 色板选中 `#2563eb`、点青色后选中变 `#0891b2`，互斥展开面组（20 个色块，选中填充 `#0891b2` / 边线 `#dc2626`），点「浓」后激活项 `浓 / 细 / 点线 / 无`，展开「更多」有 2 个滑块（`38% / 1 px`）。测试数据从 `.tools/backup-pre-stage40` 恢复并重启正常安装版。
 - **文档**：`AGENTS.md`、`architecture.md`、`.progress.md` 与记忆日志同步。
+
+
+## 阶段 41：修复图层拖动排序在 Windows 失效（Pointer Events 重写，2026-12-27）
+
+- **问题**：用户反馈「图层顺序不能拖动」。复现：安装版里对把手拖动时 `dragstart` / `dragover` 会触发，但 `drop` 永远不到达、松手即取消。根因是 Windows 上 Tauri WebView2 默认 `dragDropEnabled: true` 会替换 WebView2 的拖放处理器（`node_modules/@tauri-apps/cli/config.schema.json` 原文：*Disabling it is required to use HTML5 drag and drop on the frontend on Windows since we replace the drag drop handler of WebView2*），HTML5 DnD 收不到 `drop`；且 HTML5 DnD 本身不兼容触控笔/触摸。
+- **改动**（`src/components/map/LayersPanel.vue`）：删除 `draggable` / `dragstart` / `dragover` / `drop` 那套，改为 Pointer Events 自实现——把手 `pointerdown` 记 `DragState { key, pointerId, startX, startY, active, handle }` 并 `setPointerCapture`，`window` 上挂 `pointermove / pointerup / pointercancel / keydown`；位移 ≤ 4px 不算拖动，超过才置 `draggingKey`（源行 `.layer-dragging`）；`locateDrop(clientY)` 扫描 `listEl` 下带 `data-key` 的 `.layer-group`，按 `.layer-row` 上半/下半维护 `dropTarget { key, pos }`（继续用 `.layer-drop-before/after` 插入线）；松手走 `applyDrop(key, target)` → `project.moveStackTo`（`moveKeyTo` 先删后插），`Esc` / `pointercancel` 直接 `endDrag()` 放弃；把手加 `touch-action: none; user-select: none;` 与 `.layer-drag-handle-active`（抓取中光标 `grabbing`）。不改 `tauri.conf.json`（保留以后用 Tauri 文件拖入导入的可能）。
+- **验证**：`npm run typecheck`、9 文件 61 tests、`npm run build`、`npm run tauri build` 覆盖安装；安装版 CDP（真实指针事件）：2px 微移不进入拖动；首行拖到第 3 行下半出现 `.layer-dragging` + `.layer-drop-after` 插入线，松手顺序变为 `绘制图层 2 / 道路网 / 绘制图层 3 / 地名与边界 / 绘制图层`；末行拖到首行上半后为 `绘制图层 / 绘制图层 2 / 道路网 / 绘制图层 3 / 地名与边界`；拖动中按 Esc 顺序不变且 `layer-dragging / layer-drop-*` 类清理干净；只点不拖顺序不变；自动保存 `task-*.json` 的 `stack` 与界面顺序一致。测试数据从 `.tools/backup-pre-stage41` 恢复并重启正常安装版。
+- **顺手**：阶段 40 提交 `d0f2818` 已补推成功（本机 DNS 把 github.com 解析到不可达的 `20.247.166.64`，临时用 `.tools/gh_tunnel.py` 本地 CONNECT 隧道转 `140.82.112.4:443` 推送，未改系统 hosts）。
+- **文档**：`AGENTS.md`、`architecture.md`、`Readme.md`、`.progress.md` 与记忆日志同步。

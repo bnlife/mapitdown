@@ -50,8 +50,9 @@ const rows = computed<StackRow[]>(() =>
 
 /** 当前展开透明度调节的叠加层行（一次只展开一个，默认都收起，保持每层一行）。 */
 const expandedRaster = ref<string | null>(null)
-const dragKey = ref<string | null>(null)
+const draggingKey = ref<string | null>(null)
 const dropTarget = ref<{ key: string; pos: 'before' | 'after' } | null>(null)
+const listEl = ref<HTMLElement | null>(null)
 
 function toggle(row: StackRow) {
   if (row.kind === 'raster') overlays.toggle(row.id)
@@ -133,59 +134,121 @@ function onOpacity(row: StackRow, v: unknown) {
   if (Number.isFinite(n)) overlays.setOpacity(row.id, n / 100)
 }
 
-function onDragStart(e: DragEvent, row: StackRow) {
-  dragKey.value = row.key
-  dropTarget.value = null
-  const dt = e.dataTransfer
-  if (!dt) return
-  dt.effectAllowed = 'move'
-  dt.setData('text/plain', row.key)
-  const rowEl = (e.currentTarget as HTMLElement | null)?.closest('.layer-row') as HTMLElement | null
-  if (rowEl) dt.setDragImage(rowEl, 18, 16)
+/**
+ * 拖动排序：用 Pointer Events 自实现（不依赖 HTML5 DnD——Tauri WebView2 默认会接管系统拖放导致 drop 收不到）。
+ * 把手按下后移动超过 4px 才算开始拖动；按指针 Y 命中目标行上半/下半显示插入线；松手写回图层栈，Esc/取消则放弃。
+ */
+interface DragState {
+  key: string
+  pointerId: number
+  startX: number
+  startY: number
+  active: boolean
+  handle: HTMLElement
 }
+const DRAG_SLOP = 4
+let dragState: DragState | null = null
 
-function onDragEnd() {
-  dragKey.value = null
-  dropTarget.value = null
-}
-
-function dropPosOf(e: DragEvent, row: StackRow): 'before' | 'after' | null {
-  const group = e.currentTarget as HTMLElement | null
-  const rowEl = group?.querySelector('.layer-row') as HTMLElement | null
-  if (!rowEl) return null
-  const r = rowEl.getBoundingClientRect()
-  return e.clientY < r.top + r.height / 2 ? 'before' : 'after'
-}
-
-function onDragOver(e: DragEvent, row: StackRow) {
-  if (!dragKey.value || dragKey.value === row.key) return
-  const pos = dropPosOf(e, row)
-  if (!pos) return
-  const cur = dropTarget.value
-  if (!cur || cur.key !== row.key || cur.pos !== pos) {
-    dropTarget.value = { key: row.key, pos }
+function onHandlePointerDown(e: PointerEvent, row: StackRow) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  if (rows.value.length < 2) return
+  const handle = e.currentTarget as HTMLElement | null
+  if (!handle) return
+  e.preventDefault()
+  try {
+    handle.setPointerCapture(e.pointerId)
+  } catch {
+    /* 某些合成指针无捕获能力，退回 window 监听 */
   }
-  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dragState = { key: row.key, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, active: false, handle }
+  window.addEventListener('pointermove', onHandlePointerMove)
+  window.addEventListener('pointerup', onHandlePointerUp)
+  window.addEventListener('pointercancel', onHandlePointerCancel)
+  window.addEventListener('keydown', onHandleKeyDown)
 }
 
-function onDragLeave(e: DragEvent, row: StackRow) {
-  const group = e.currentTarget as HTMLElement | null
-  const to = e.relatedTarget
-  if (group && to instanceof Node && group.contains(to)) return
-  if (dropTarget.value?.key === row.key) dropTarget.value = null
+function detachDragListeners() {
+  window.removeEventListener('pointermove', onHandlePointerMove)
+  window.removeEventListener('pointerup', onHandlePointerUp)
+  window.removeEventListener('pointercancel', onHandlePointerCancel)
+  window.removeEventListener('keydown', onHandleKeyDown)
+}
+
+/** 按指针纵坐标找落在哪一行的上半 / 下半（跳过被拖的源行）。 */
+function locateDrop(y: number): { key: string; pos: 'before' | 'after' } | null {
+  const root = listEl.value
+  if (!root) return null
+  const groups = Array.from(root.querySelectorAll<HTMLElement>('.layer-group'))
+  for (const g of groups) {
+    const key = g.dataset.key
+    if (!key || key === dragState?.key) continue
+    const rowEl = g.querySelector<HTMLElement>('.layer-row')
+    if (!rowEl) continue
+    const r = rowEl.getBoundingClientRect()
+    if (y < r.top - 2 || y > r.bottom + 2) continue
+    return { key, pos: y < r.top + r.height / 2 ? 'before' : 'after' }
+  }
+  return null
+}
+
+function onHandlePointerMove(e: PointerEvent) {
+  const st = dragState
+  if (!st || e.pointerId !== st.pointerId) return
+  if (!st.active) {
+    if (Math.hypot(e.clientX - st.startX, e.clientY - st.startY) <= DRAG_SLOP) return
+    st.active = true
+    draggingKey.value = st.key
+  }
+  const t = locateDrop(e.clientY)
+  if (!t) {
+    dropTarget.value = null
+    return
+  }
+  const cur = dropTarget.value
+  if (!cur || cur.key !== t.key || cur.pos !== t.pos) dropTarget.value = t
+}
+
+function onHandlePointerUp(e: PointerEvent) {
+  const st = dragState
+  if (!st || e.pointerId !== st.pointerId) return
+  const target = dropTarget.value
+  const active = st.active
+  endDrag()
+  if (active && target) applyDrop(st.key, target)
+}
+
+function onHandlePointerCancel() {
+  endDrag()
+}
+
+function onHandleKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    endDrag()
+  }
+}
+
+function endDrag() {
+  const st = dragState
+  dragState = null
+  draggingKey.value = null
+  dropTarget.value = null
+  detachDragListeners()
+  if (st) {
+    try {
+      st.handle.releasePointerCapture(st.pointerId)
+    } catch {
+      /* 已自动释放 */
+    }
+  }
 }
 
 /** 把被拖动的行插到目标行的上方 / 下方，写回统一图层栈。 */
-function onDrop(e: DragEvent, row: StackRow) {
-  const key = dragKey.value
-  const pos = dropPosOf(e, row)
-  dragKey.value = null
-  dropTarget.value = null
-  if (!key || key === row.key || !pos) return
+function applyDrop(key: string, target: { key: string; pos: 'before' | 'after' }) {
   const from = project.stack.indexOf(key)
-  const targetIdx = project.stack.indexOf(row.key)
-  if (from < 0 || targetIdx < 0) return
-  let insert = pos === 'after' ? targetIdx + 1 : targetIdx
+  const targetIdx = project.stack.indexOf(target.key)
+  if (from < 0 || targetIdx < 0 || key === target.key) return
+  let insert = target.pos === 'after' ? targetIdx + 1 : targetIdx
   if (from < insert) insert -= 1
   project.moveStackTo(key, insert)
 }
@@ -194,7 +257,7 @@ function onDrop(e: DragEvent, row: StackRow) {
 <template>
   <div class="flex h-full flex-col bg-card">
     <ScrollArea class="min-h-0 flex-1">
-      <div class="flex flex-col gap-1 p-2">
+      <div ref="listEl" class="flex flex-col gap-1 p-2">
         <button type="button" class="layer-new-btn" title="新建空白绘制图层并设为活动图层"
           @click="newDrawLayer">
           <Plus class="size-3.5" /> 新建图层
@@ -206,21 +269,19 @@ function onDrop(e: DragEvent, row: StackRow) {
           <span class="text-muted-foreground">点上方「新建图层」，或顶栏叠加图标</span>
         </div>
 
-        <div v-for="row in rows" :key="row.key"
+        <div v-for="row in rows" :key="row.key" :data-key="row.key"
           :class="['layer-group',
             isVectorActive(row) && 'layer-group-active',
             isRasterExpanded(row) && 'layer-group-expanded',
-            dragKey === row.key && 'layer-dragging',
-            dropTarget?.key === row.key && `layer-drop-${dropTarget.pos}`]"
-          @dragover.prevent="onDragOver($event, row)"
-          @dragleave="onDragLeave($event, row)"
-          @drop.prevent="onDrop($event, row)">
+            draggingKey === row.key && 'layer-dragging',
+            dropTarget?.key === row.key && `layer-drop-${dropTarget.pos}`]">
           <div :class="cn('layer-row group cursor-pointer',
             row.visible === false && 'opacity-50',
             isVectorActive(row) && 'layer-row-active')"
             @click="onRowClick(row)">
-            <span class="layer-drag-handle" draggable="true" title="拖动排序"
-              @click.stop @dragstart="onDragStart($event, row)" @dragend="onDragEnd">
+            <span :class="['layer-drag-handle', draggingKey === row.key && 'layer-drag-handle-active']"
+              title="拖动排序" @click.stop
+              @pointerdown.stop="onHandlePointerDown($event, row)">
               <GripVertical class="size-3.5" />
             </span>
             <Button variant="ghost" size="icon" class="size-6 shrink-0"

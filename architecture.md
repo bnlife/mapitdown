@@ -354,7 +354,7 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 
 ### 图层列表交互（阶段 35）
 
-- **拖动排序**：`LayersPanel.vue` 每行左侧 `.layer-drag-handle`（`GripVertical`，`draggable="true"`）是唯一排序入口，上下箭头已删。`dragstart` 记录 `dragKey` 并把 `.layer-row` 设为拖拽影像；`.layer-group` 的 `dragover.prevent` 根据指针在 `.layer-row` 上半/下半维护 `dropTarget { key, pos }`，`.layer-drop-before/after` 伪元素画 2px 主色插入线，源行 `.layer-dragging` 降透明度；`drop` 计算插入下标（向下的 `from < insert` 先减一）后调用 `projectStore.moveStackTo(key, toIndex)` → `moveKeyTo(keys, key, toIndex)`（先删后插，原位返回原引用）。`stack.spec.ts` 覆盖。
+- **拖动排序**：`LayersPanel.vue` 每行左侧 `.layer-drag-handle`（`GripVertical`）是唯一排序入口，上下箭头已删。阶段 41 起改用 **Pointer Events 自实现**（不再用 HTML5 DnD：Tauri WebView2 默认 `dragDropEnabled: true` 会接管系统拖放，导致 `drop` 收不到、松手即取消）：`pointerdown` 记录起点并 `setPointerCapture`，位移超过 `DRAG_SLOP = 4px` 才进入拖动（`draggingKey` → 源行 `.layer-dragging` 半透明）；`pointermove` 用 `locateDrop(clientY)` 扫描 `.layer-group[data-key]` 的 `.layer-row` 矩形，按上半/下半给出 `dropTarget { key, pos }`，`.layer-drop-before/after` 伪元素画 2px 主色插入线；`pointerup` 调 `applyDrop(key, target)` 计算插入下标（向下的 `from < insert` 先减一）后写回 `projectStore.moveStackTo(key, toIndex)` → `moveKeyTo(keys, key, toIndex)`（先删后插，原位返回原引用）；`pointercancel` 或拖动中按 `Esc` 直接 `endDrag()` 放弃。鼠标、触控笔、触摸通用（把手 `touch-action: none`），也不影响后续用 Tauri 文件拖入导入。`stack.spec.ts` 覆盖 `moveKeyTo`。
 - **透明度折叠**：叠加层行右侧 `.layer-opacity-chip` 显示 `n%`，点击行或 chip 切换 `expandedRaster`（同时只展开一个，默认全收起），展开行下方渲染 `.layer-opacity`（透明度滑块）；矢量行点击切换 `layerStore.activeId` 并收起展开行。`.layer-group-active`（矢量活动，accent）与 `.layer-group-expanded`（叠加层展开，muted）区分两种态，滑块与行共享组背景。**默认每个图层一行**，避免滑块让人误以为图层更多。
 - **面板入口**：顶栏最右 `.topbar-layers-btn`（`Layers` 图标 + 图层，展开态 `.topbar-layers-btn-active`）；`App.vue` 传 `sidebarOpen`、收 `toggle-sidebar`。
 
