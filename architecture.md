@@ -338,3 +338,12 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 - **全局语义 / 工具类**：TooltipContent、DialogTitle/Description、Button、Input、DropdownMenu 等 shadcn-vue 组件的 `text-xs/sm/lg` 由 `@theme` 覆盖自动变为 14px，无需逐个改组件。
 - **提示文案原则**：操作提示只写「做什么 + 关键快捷键」，一行内说完；Toast 的 description 只留撤销快捷键等必要补充；不把实现细节/长解释写进用户提示。主要提示：手绘「按住拖动绘制 · 首尾相接自动闭合 · Esc 退出」、橡皮擦「按住拖动擦除 · Ctrl+Z 撤销 · Esc 退出」、测距/测面积/逐点绘制「单击加点 · 双击/回车完成 · Esc 取消」、量测完成「拖动节点微调 · 单击空白重新测量 · Esc 清除」。
 - **适配尺寸**：`.style-row-label` 48px、`.style-opt` 28px、`.style-icon-opt` 40×28、`.panel-tab` 30px、`.task-new-btn / .task-confirm-btn` 28px、`.topbar-file-btn / .canvas-corner-btn` 32px、AddMenu `w-80`、图层透明度列 `w-10`；改字号时一并检查这些行高与列宽。
+
+
+### 侧栏叠加定位与控件让位（阶段 34）
+
+- `App.vue` 的 `.canvas-pane` 是唯一画布容器（`position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden`），`MapCanvas` 占满；图层/样式侧栏 `.sidebar-dock` 以 `position: absolute; top: 0; right: 0; bottom: 0; width: 288px; z-index: 20` 覆盖在右侧，`background: var(--card)` 实色不透明、左侧阴影、`<Transition name="sidebar">` 180ms 滑入滑出。**不要再把 `aside` 放回 flex 行内**（那会让地图容器宽度变化 → MapLibre resize → 地图跳动）。
+- 侧栏打开（`.canvas-pane.sidebar-open`）时，MapLibre 缩放控件 `.maplibregl-ctrl-top-right` 的 `right` `0 → 288px`、`.map-controls` `10 → 298px`、`.basemap-fab` `14 → 302px`，统一 `transition: right 0.18s ease`；地图本身不参与位移。
+- 「图层」入口是 `.canvas-corner-btn-dock`（右上角、缩放按钮左侧 `right: 48px; top: 10px; height: 29px`），`v-if="!sidebarOpen"` 只在关闭时显示，关闭走侧栏头 ✕；专注模式「退出专注」仍用左上 `.canvas-corner-btn`。
+- 切工具的自动展开只在 `!layerStore.active` 时发生；已有活动图层保持侧栏现状，避免覆盖右侧画布。
+- **半透明策略**：编辑面板（图层/样式）保持实色；半透明 + blur 只用于轻量只读浮层（量测卡 `color-mix(card 94%, transparent)` + `backdrop-filter: blur(8px)`、坐标提示、提示条等）。

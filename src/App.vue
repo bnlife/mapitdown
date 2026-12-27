@@ -17,12 +17,14 @@ import AddMenu from '@/components/map/AddMenu.vue'
 import LayersPanel from '@/components/map/LayersPanel.vue'
 import StylePanel from '@/components/map/StylePanel.vue'
 import { useToolStore } from '@/stores/toolStore'
+import { useLayerStore } from '@/stores/layerStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useTaskStore } from '@/stores/taskStore'
 
 type PanelKey = 'layers' | 'styles'
 
 const tool = useToolStore()
+const layers = useLayerStore()
 const project = useProjectStore()
 const tasks = useTaskStore()
 /** 默认收起侧栏，画布占满；点画布左上角「图层」或进入绘制模式时再展开。 */
@@ -64,8 +66,9 @@ function onVisibility() {
 }
 
 watch(() => tool.mode, (m) => {
-  // 量测与橡皮擦不需要图层面板，不自动展开侧栏，把画布留给它们
-  if (m !== 'pan' && m !== 'erase' && !tool.isMeasure && !tool.focusMode) {
+  // 量测与橡皮擦不需要图层面板，不自动展开侧栏，把画布留给它们；
+  // 已有活动图层时也不自动展开，避免侧栏盖住右侧画布（需要时点「图层」或按需展开）
+  if (m !== 'pan' && m !== 'erase' && !tool.isMeasure && !tool.focusMode && !layers.active) {
     panelTab.value = 'layers'
     sidebarOpen.value = true
   }
@@ -104,38 +107,38 @@ onBeforeUnmount(() => {
         <Toolbar v-if="!tool.focusMode" @export-png="exportPng" />
 
         <div class="flex min-h-0 flex-1">
-          <aside v-if="sidebarOpen && !tool.focusMode"
-            class="flex w-72 shrink-0 flex-col overflow-hidden border-r bg-card">
-            <div class="sidebar-head">
-              <Button variant="ghost" size="default"
-                :class="['panel-tab', panelTab === 'layers' && 'panel-tab-active']"
-                @click="panelTab = 'layers'">图层</Button>
-              <Button variant="ghost" size="default"
-                :class="['panel-tab', panelTab === 'styles' && 'panel-tab-active']"
-                @click="panelTab = 'styles'">样式</Button>
-              <div class="ml-auto flex items-center gap-0.5">
-                <AddMenu v-if="panelTab === 'layers'" />
-                <Button variant="ghost" size="icon" class="size-7" title="收起侧栏"
-                  @click="sidebarOpen = false">
-                  <X class="size-3.5" />
-                </Button>
-              </div>
-            </div>
-            <div class="min-h-0 flex-1">
-              <LayersPanel v-if="panelTab === 'layers'" @fit="fitBbox" />
-              <StylePanel v-else />
-            </div>
-          </aside>
-
-          <div class="relative min-w-0 flex-1">
+          <div :class="['canvas-pane', sidebarOpen && !tool.focusMode && 'sidebar-open']">
             <MapCanvas ref="canvas" @interact="fab?.collapse()" />
+            <Transition name="sidebar">
+              <aside v-if="sidebarOpen && !tool.focusMode" class="sidebar-dock">
+                <div class="sidebar-head">
+                  <Button variant="ghost" size="default"
+                    :class="['panel-tab', panelTab === 'layers' && 'panel-tab-active']"
+                    @click="panelTab = 'layers'">图层</Button>
+                  <Button variant="ghost" size="default"
+                    :class="['panel-tab', panelTab === 'styles' && 'panel-tab-active']"
+                    @click="panelTab = 'styles'">样式</Button>
+                  <div class="ml-auto flex items-center gap-0.5">
+                    <AddMenu v-if="panelTab === 'layers'" />
+                    <Button variant="ghost" size="icon" class="size-7" title="收起侧栏"
+                      @click="sidebarOpen = false">
+                      <X class="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+                <div class="min-h-0 flex-1">
+                  <LayersPanel v-if="panelTab === 'layers'" @fit="fitBbox" />
+                  <StylePanel v-else />
+                </div>
+              </aside>
+            </Transition>
             <Button v-if="tool.focusMode" variant="secondary" size="default" class="canvas-corner-btn"
               @click="tool.toggleFocus()">
               <Minimize2 class="size-3.5" /> 退出专注
             </Button>
-            <Button v-else variant="secondary" size="default"
-              :class="['canvas-corner-btn', sidebarOpen && 'canvas-corner-btn-open']"
-              :title="sidebarOpen ? '收起图层' : '展开图层'" @click="sidebarOpen = !sidebarOpen">
+            <Button v-else-if="!sidebarOpen" variant="secondary" size="default"
+              class="canvas-corner-btn canvas-corner-btn-dock"
+              title="展开图层" @click="sidebarOpen = true">
               <Layers class="size-3.5" /> 图层
             </Button>
             <MapControls v-if="!tool.focusMode" />
