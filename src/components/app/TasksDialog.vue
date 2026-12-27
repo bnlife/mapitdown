@@ -163,19 +163,19 @@ async function confirmDelete(t: TaskMeta): Promise<void> {
               @keydown.enter.prevent.stop="commitRename" @keydown.esc.prevent.stop="cancelRename"
               @blur="commitRename" />
             <template v-else>
-              <span class="task-item-name truncate text-[13px] leading-tight">{{ t.name }}</span>
-              <span class="truncate text-[10px] leading-tight text-muted-foreground">{{ subtitle(t) }}</span>
+              <span class="task-item-name truncate leading-tight">{{ t.name }}</span>
+              <span class="truncate leading-tight text-muted-foreground">{{ subtitle(t) }}</span>
             </template>
           </div>
 
           <div v-if="pendingDeleteId === t.id" class="task-row-confirm" @click.stop>
-            <span class="text-[11px] text-muted-foreground">删除此任务？</span>
+            <span class="text-muted-foreground">删除？</span>
             <Button variant="ghost" size="default" class="task-confirm-btn" @click.stop="pendingDeleteId = null">取消</Button>
             <Button variant="destructive" size="default" class="task-confirm-btn" @click.stop="confirmDelete(t)">删除</Button>
           </div>
           <template v-else>
             <span v-if="t.id === tasks.currentId && project.dirty" class="task-dirty-dot"
-              title="有改动，稍后自动保存" />
+              title="稍后自动保存" />
             <div v-if="editingId !== t.id" class="task-row-actions">
               <Button variant="ghost" size="icon" class="task-more-btn" title="重命名"
                 @click.stop="startRename(t)">

@@ -46,8 +46,8 @@ const modes: { mode: ToolMode; label: string; icon: Component }[] = [
   { mode: 'polygon', label: '画面', icon: Pentagon },
 ]
 function modeTip(m: ToolMode): string {
-  if (m === 'freehand') return tool.mode === 'freehand' ? '手绘中 · 点击退出（H）' : '手绘（数位板或鼠标，快捷键 H）'
-  if (m === 'erase') return tool.mode === 'erase' ? '橡皮擦中 · 点击退出（E）' : '橡皮擦（按住拖动，轨迹触及的要素即删除，快捷键 E）'
+  if (m === 'freehand') return tool.mode === 'freehand' ? '退出手绘（H）' : '手绘（H）'
+  if (m === 'erase') return tool.mode === 'erase' ? '退出橡皮擦（E）' : '橡皮擦（E）'
   const hit = modes.find((x) => x.mode === m)
   return hit ? hit.label : m
 }
@@ -65,8 +65,8 @@ function toggleMeasure(mode: 'measure-line' | 'measure-polygon') {
   tool.setMode(tool.mode === mode ? 'pan' : mode)
 }
 function measureTip(m: 'measure-line' | 'measure-polygon'): string {
-  if (m === 'measure-line') return tool.mode === 'measure-line' ? '测距中 · 点击退出' : '测距'
-  return tool.mode === 'measure-polygon' ? '测面积中 · 点击退出' : '测面积'
+  if (m === 'measure-line') return tool.mode === 'measure-line' ? '退出测距' : '测距'
+  return tool.mode === 'measure-polygon' ? '退出测面积' : '测面积'
 }
 
 async function doImport() {

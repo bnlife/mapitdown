@@ -125,8 +125,10 @@ npm run tauri build  # 正式打包（release exe + NSIS 安装包）
 - **自实现双指手势**（不用 MapLibre 自带触摸）：容器捕获阶段 `touchstart/touchmove/touchend/touchcancel` 拦截并 `preventDefault`，CSS `touch-action: none`。两指落下记 `d0`、中点与中点下地理点，`z = clamp(zoom0 + log2(d/d0))`，平移按锚点公式换算保持指下地理点不漂移；三指或中途抬指本轮作废（`awaitAllUp`），需两指全部离开才能开始下一轮；不旋转不倾斜。单指触控默认不触发任何地图操作；笔优先（笔按下/刚抬笔 350ms 内丢弃触控）。**硬件前提**：双指手势只响应 Windows 原生触摸输入（笔记本触控屏 / 触控数位屏）；纯笔数位板没有触控传感器（如本机 Wacom Intuos BT M / CTL-6100WL，`VID_056A&PID_0378`，HID 仅有笔与数字化器集合），物理上发不出双指触点，不能靠代码解决。已用系统级触摸注入（`InjectSyntheticPointerInput`）验证 Windows 触摸 → WebView2 → 手势链路可用。
 - **图钉（视野锁定）**：画布右上角 `.map-controls` 控件列（缩放按钮下方，`top: 76px`）只有一个 29×29 图钉按钮（`toolStore.viewLocked`，锁定后禁止拖动/滚轮缩放/双击缩放/boxZoom，绘制、样式、量测、切底图、叠加层开关照常；不持久化，再点解锁；磁铁已于阶段 30 移除）。`applyInteractionState()` 统一控制 `dragPan/scrollZoom/boxZoom/doubleClickZoom`，改交互状态只走它。
 - **参照磁吸已整套移除（阶段 30）**：用户实测「吸附功能好像没用」，已删除 `src/lib/snap.ts`、`snap.spec.ts`、`toolStore.refSnap`、`MapControls` 磁铁按钮、`MapCanvas` 的 `refIndex / getRefIndex / invalidateRefIndex / featureIntersectsView` 与 `__pen` 吸附高亮层；**不要加回或引用这些符号**。手绘只保留平滑 + RDP 抽稀与 `resolveClosure` 的端点自动闭合兜底（≤12px，非参照线磁吸）。
-- **未检测数位板提示**：**不置灰按钮、不弹窗**（鼠标也能手绘）。`toolStore.penSeen` 懒检测——只有收到 `pointerType === 'pen'` 才置 true；进入手绘模式且 `!penSeen` 时在画布顶部手绘操作提示下方显示琥珀色 `.pen-hint` 横幅：「未检测到数位板：现在可用鼠标手绘；若数位板已连接仍见此提示，请检查 Wacom 驱动是否启用 Windows Ink」。纯鼠标用户同样可用（只是会看到这行提示），一旦笔上报过原生 pen 事件 `penSeen` 置位，本次会话不再显示。
+- **未检测数位板提示**：**不置灰按钮、不弹窗**（鼠标也能手绘）。`toolStore.penSeen` 懒检测——只有收到 `pointerType === 'pen'` 才置 true；进入手绘模式且 `!penSeen` 时在画布顶部手绘操作提示下方显示琥珀色 `.pen-hint` 横幅：「未检测到数位板，可用鼠标绘制」。纯鼠标用户同样可用（只是会看到这行提示），一旦笔上报过原生 pen 事件 `penSeen` 置位，本次会话不再显示。
 - ~~**笔/手指检测（临时诊断面板）**~~ **已于阶段 31 整套移除**（用户要求清理）：`toolStore.pointerDebug / pointerInfo`、`MapCanvas` 的 `notePointer / noteWheel / renderDebugInfo / debugHistory`、文件菜单项与 `.pointer-debug` 浮层/CSS 全部删除，不要再恢复这些符号；`toolStore.penSeen` 与手绘顶部「未检测到数位板」提示仍保留。
+- **全项目字号统一 14px（阶段 33）**：`global.css` 在 `@theme` 里把 Tailwind 的 `--text-xs / sm / base / lg / xl` 全部覆盖为 `0.875rem`（行高 1.45），所有自写 `font-size` 固定 `14px`；Toast（vue-sonner 默认 13px）也在 `global.css` 覆盖为 14px。**不要再写 `text-[10px]` / `text-xs` 当作小字使用**——字号一律 14px，层级只用字重 / 颜色 / 间距表达。
+- **提示文本保持精简（阶段 33）**：Tooltip / 顶部操作条 / 量测卡提示 / toast / 对话框说明只保留「做什么 + 关键快捷键」，不复述实现细节或长解释（例：手绘提示「按住拖动绘制 · 首尾相接自动闭合 · Esc 退出」、橡皮擦提示「按住拖动擦除 · Ctrl+Z 撤销 · Esc 退出」、测距提示「单击起点 · Esc 退出」）。新增提示照此长度控制。
 - **测试**：`src/__tests__/handdraw.spec.ts`、`style.spec.ts` 覆盖平滑抽稀/闭合裁剪/样式解析；`MapCanvas` 保持「改渲染字段就同步 `style.ts`」。
 
 ## 阶段 29：纯笔导航（2026-12-26）
@@ -168,4 +170,17 @@ npm run tauri build  # 正式打包（release exe + NSIS 安装包）
 - **`global.css`**：删除 `.style-seg* / .style-chip*`，新增 `.style-preview / .style-row / .style-row-label / .style-opts / .style-opt(-active) / .style-icon-opt(-active) / .style-more`，`.style-swatch` 改为 16px 圆形（选中双环），全部走主题语义变量（亮/暗自动适配）。
 - **测试**：`src/__tests__/style.spec.ts` 增加 `style panel presets`（档位最近匹配 / 超容差 -1 / casingChoice 三态），全量 7 文件 52 passed；`npm run typecheck`、`npm run build`、`npm run tauri build` 通过。
 - **真机验收（安装版，CDP）**：样式面板一屏放下线样式 + 面样式（无需滚动）；点线样式「粗」「虚线」「稍淡」「白边」→ 数据 `width 3.5 / dash dashed / opacity 0.8 / casing true`、预览变为粗虚线带白描边；「更多」展开出现 2 个滑块且显示 80% / 3.5 px；面样式「浓」「粗」「虚线」「深边」→ `fillOpacity 0.38 / strokeWidth 4 / strokeDash dashed / strokeCasing true / casingColor #1f2937`；边线「无」→ 行收起、`strokeWidth 0`；旧值 `fillOpacity 0.2` 高亮「标准」但未被改写（仍 0.2）。测试数据从 `.tools/backup-pre-stage32` 恢复（1 个 Polygon、原视口、原样式）并重启正常安装版。
+- 文档：`AGENTS.md`、`architecture.md`、`Readme.md`、`.progress.md` 同步。
+
+## 阶段 33：全项目统一 14px 字号 + 提示文本精简（2026-12-27）
+
+- **起因**：用户贴出文件菜单截图要求「项目字体都使用这个字号，提示文本全部都要精简，很多提示文本说得太多了」。菜单项是 Tailwind `text-sm` = 14px（截图为 125% 缩放），而此前界面大量使用 10 / 11 / 12 / 13px 小字与长句说明。
+- **统一字号 14px**：`src/styles/global.css` 新增 `@theme` 块把 `--text-xs / --text-sm / --text-base / --text-lg / --text-xl` 全设为 `0.875rem`（`--text-*--line-height: 1.45`），覆盖 shadcn-vue / Tooltip / DialogTitle / Button 等所有 `text-xs / text-sm / text-lg` 工具类；自写规则（`.panel-tab / .canvas-corner-btn / .overlay-add-btn / .task-* / .topbar-file-btn / .layer-footer / .measure-pill* / .cursor-coord / .basemap-fab-kicker / .basemap-fab-name / .pen-hint / .erase-bar / .style-row-label / .style-opt / .style-more / .style-value`）全部改为 `font-size: 14px`；vue-sonner toast 增加 14px 覆盖。移除组件里残留的 `text-[10px] / text-[11px] / text-[13px]`。为容纳 14px：`style-row-label` 宽 48px、`style-opt` 高 28px、`style-icon-opt` 40×28、`panel-tab` 高 30px、`task-confirm-btn` / `task-new-btn` 高 28px、`topbar-file-btn` / `canvas-corner-btn` 高 32px、`overlay-add-btn` 高 30px、`task-inline-input` 高 26px、`layer` 百分比列宽 `w-10`；样式面板「不透明度」文案缩为「透明度」、「填充不透明度」缩为「填充浓度」，使四档选项单行放下。AddMenu 宽度 `w-72 → w-80`。
+- **提示文本精简**：
+  - 工具栏 tooltip：手绘 `手绘（H）/ 退出手绘（H）`、橡皮擦 `橡皮擦（E）/ 退出橡皮擦（E）`、量测 `测距 / 退出测距`、`测面积 / 退出测面积`；图钉 `锁定视野 / 解锁视野`；底图控件 `切换底图：名称 / 底图控件`；叠加层 `点击叠加 / 点击取消`（去掉瓦片上限 z 行）；文件按钮 `文件与导出` 保留。
+  - 画布提示：点模式 `单击放点 · Esc 退出`；橡皮擦条 `按住拖动擦除 · Ctrl+Z 撤销 · Esc 退出`；手绘条 `按住拖动绘制 · 首尾相接自动闭合 · Esc 退出`；数位板提示 `未检测到数位板，可用鼠标绘制`；加载中 `加载中…`。
+  - 量测提示：起点 `单击起点 · Esc 退出`；线 `单击加点 · 双击/回车完成 · Esc 取消`；面 `依次单击围出区域 · 双击/回车闭合 · Esc 取消`；完成 `拖动节点微调 · 单击空白重新测量 · Esc 清除`。
+  - Toast：自动闭合 `Ctrl+Z 撤销`；擦除 `Ctrl+Z 撤销`；清空 `已清空 N 个要素 / Ctrl+Z 撤销`；复制失败 `复制失败`；视野锁定 `地图不可拖动缩放` / 解锁 `地图可拖动缩放`；侧栏 `稍后自动保存`、任务删除确认 `删除？`。
+  - 对话框/菜单：管理图源说明 `自定义图源保存在本机配置`；模板提示 `按模板顺序取瓦片，如 {z}/{x}/{y}`（修掉此前 `{'{z}/{x}/{y}'}` 被原样渲染出引号与大括号的旧 bug）；缓存说明 `瓦片缓存在本地，离线时可用`；AddMenu 分组 `叠加层` / `内置专题`；图层空态 `还没有图层 / 点「添加」叠加图层或导入数据`；样式空态 `图层内还没有要素`；「更多」title `精确调整 / 收起`；边线「无」title `无`；侧栏按钮 `收起图层 / 展开图层`。
+- **验证**：`npm run build`（含 vue-tsc）通过、`npm test` 7 文件 52 passed、`tauri build` 覆盖安装；CDP 安装版核对文件菜单项计算字号 14px、Tooltip 14px、样式面板与图层面板一屏无溢出、橡皮擦/量测/点模式提示与新文案一致、量测卡与 MapLibre DOM 标签可读；测试数据从 `.tools/backup-pre-stage33` 恢复并重启安装版。
 - 文档：`AGENTS.md`、`architecture.md`、`Readme.md`、`.progress.md` 同步。

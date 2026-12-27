@@ -244,14 +244,14 @@ defineExpose({ focusGroup })
 
 <template>
   <div class="flex h-full flex-col bg-card">
-    <div v-if="!layer" class="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+    <div v-if="!layer" class="flex flex-1 items-center justify-center text-muted-foreground">
       先选择一个图层
     </div>
 
     <template v-else>
       <div class="panel-section shrink-0">
         <span class="panel-label">当前图层</span>
-        <span class="truncate text-sm font-medium">{{ layer.name }}</span>
+        <span class="truncate font-medium">{{ layer.name }}</span>
       </div>
 
       <ScrollArea v-if="groups.length" class="min-h-0 flex-1">
@@ -260,7 +260,7 @@ defineExpose({ focusGroup })
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5">
                 <component :is="g.icon" class="size-3.5 text-muted-foreground" />
-                <span class="text-xs font-medium text-foreground">{{ g.label }}</span>
+                <span class="font-medium text-foreground">{{ g.label }}</span>
               </div>
               <!-- 当前样式实时小样（颜色 / 粗细 / 虚实 / 描边） -->
               <div class="style-preview">
@@ -306,7 +306,7 @@ defineExpose({ focusGroup })
                 </div>
               </div>
               <div class="style-row">
-                <span class="style-row-label">不透明度</span>
+                <span class="style-row-label">透明度</span>
                 <div class="style-opts">
                   <button v-for="(p, i) in OPACITY_PRESETS" :key="p.label" type="button"
                     :class="['style-opt', presetIndex(OPACITY_PRESETS, pt(g).opacity, TOL_OPACITY) === i && 'style-opt-active']"
@@ -347,7 +347,7 @@ defineExpose({ focusGroup })
                 </div>
               </div>
               <div class="style-row">
-                <span class="style-row-label">不透明度</span>
+                <span class="style-row-label">透明度</span>
                 <div class="style-opts">
                   <button v-for="(p, i) in OPACITY_PRESETS" :key="p.label" type="button"
                     :class="['style-opt', presetIndex(OPACITY_PRESETS, ln(g).opacity, TOL_OPACITY) === i && 'style-opt-active']"
@@ -398,7 +398,7 @@ defineExpose({ focusGroup })
                 <div class="style-opts">
                   <button v-for="(p, i) in AREA_STROKE_PRESETS" :key="p.label" type="button"
                     :class="['style-opt', presetIndex(AREA_STROKE_PRESETS, ar(g).strokeWidth, TOL_WIDTH) === i && 'style-opt-active']"
-                    :title="p.value > 0 ? `${p.value} px` : '不显示边线'" @click="areaStrokeWidthSet(g, p)">{{ p.label }}</button>
+                    :title="p.value > 0 ? `${p.value} px` : '无'" @click="areaStrokeWidthSet(g, p)">{{ p.label }}</button>
                 </div>
               </div>
               <template v-if="ar(g).strokeWidth > 0">
@@ -427,7 +427,7 @@ defineExpose({ focusGroup })
             </template>
 
             <!-- 精确调整：低频需求折叠在「更多」里，保留原滑块与真实数值 -->
-            <button type="button" class="style-more" :title="moreOpen[g.key] ? '收起精确调整' : '精确调整（px / 百分比）'"
+            <button type="button" class="style-more" :title="moreOpen[g.key] ? '收起' : '精确调整'"
               @click="toggleMore(g.key)">
               <ChevronRight :class="['size-3 transition-transform', moreOpen[g.key] && 'rotate-90']" />更多
             </button>
@@ -435,7 +435,7 @@ defineExpose({ focusGroup })
               <template v-if="g.key === 'point'">
                 <div>
                   <div class="flex items-center justify-between">
-                    <span class="panel-label">不透明度</span>
+                    <span class="panel-label">透明度</span>
                     <span class="style-value">{{ Math.round(pt(g).opacity * 100) }}%</span>
                   </div>
                   <Slider :model-value="[pt(g).opacity]" :min="0" :max="1" :step="0.05"
@@ -453,7 +453,7 @@ defineExpose({ focusGroup })
               <template v-else-if="g.key === 'line'">
                 <div>
                   <div class="flex items-center justify-between">
-                    <span class="panel-label">不透明度</span>
+                    <span class="panel-label">透明度</span>
                     <span class="style-value">{{ Math.round(ln(g).opacity * 100) }}%</span>
                   </div>
                   <Slider :model-value="[ln(g).opacity]" :min="0" :max="1" :step="0.05"
@@ -471,7 +471,7 @@ defineExpose({ focusGroup })
               <template v-else>
                 <div>
                   <div class="flex items-center justify-between">
-                    <span class="panel-label">填充不透明度</span>
+                    <span class="panel-label">填充浓度</span>
                     <span class="style-value">{{ Math.round(ar(g).fillOpacity * 100) }}%</span>
                   </div>
                   <Slider :model-value="[ar(g).fillOpacity]" :min="0" :max="1" :step="0.05"
@@ -491,8 +491,8 @@ defineExpose({ focusGroup })
         </div>
       </ScrollArea>
 
-      <div v-else class="flex flex-1 items-center justify-center px-4 text-center text-xs text-muted-foreground">
-        这个图层还没有要素，绘制后样式选项会出现在这里
+      <div v-else class="flex flex-1 items-center justify-center px-4 text-center text-muted-foreground">
+        图层内还没有要素
       </div>
     </template>
   </div>

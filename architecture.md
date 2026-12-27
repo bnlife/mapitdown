@@ -331,3 +331,10 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 - 任务数据：`app_data_dir/tasks/<task-id>.json`（`maploom.project/2`）
 - 工程文件：用户自选路径，扩展名 `.maploom.json`
 - 内置专题数据：`src/data/builtin/*.geojson`（随前端打包；由 `scripts/build_builtin_heritage.py` 生成，OSM ODbL 需署名）
+
+### 全项目字体与提示规范（阶段 33）
+
+- **统一字号 14px**：`src/styles/global.css` 的 `@theme` 覆盖 Tailwind 字号变量（`--text-xs / sm / base / lg / xl = 0.875rem`，行高 1.45），自写 class 的字号全部 `14px`，vue-sonner toast 额外覆盖 14px；组件内不再写 `text-[10px]/[11px]/[13px]` 之类小字。层级用字重 / 颜色 / 间距表达，不靠缩小字号。
+- **全局语义 / 工具类**：TooltipContent、DialogTitle/Description、Button、Input、DropdownMenu 等 shadcn-vue 组件的 `text-xs/sm/lg` 由 `@theme` 覆盖自动变为 14px，无需逐个改组件。
+- **提示文案原则**：操作提示只写「做什么 + 关键快捷键」，一行内说完；Toast 的 description 只留撤销快捷键等必要补充；不把实现细节/长解释写进用户提示。主要提示：手绘「按住拖动绘制 · 首尾相接自动闭合 · Esc 退出」、橡皮擦「按住拖动擦除 · Ctrl+Z 撤销 · Esc 退出」、测距/测面积/逐点绘制「单击加点 · 双击/回车完成 · Esc 取消」、量测完成「拖动节点微调 · 单击空白重新测量 · Esc 清除」。
+- **适配尺寸**：`.style-row-label` 48px、`.style-opt` 28px、`.style-icon-opt` 40×28、`.panel-tab` 30px、`.task-new-btn / .task-confirm-btn` 28px、`.topbar-file-btn / .canvas-corner-btn` 32px、AddMenu `w-80`、图层透明度列 `w-10`；改字号时一并检查这些行高与列宽。

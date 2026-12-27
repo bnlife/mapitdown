@@ -38,7 +38,7 @@ let unlistenClose: (() => void) | undefined
 async function exportPng() {
   const dataUrl = canvas.value?.exportPng()
   if (!dataUrl) {
-    toast.error('画布尚未就绪')
+    toast.error('画布未就绪')
     return
   }
   try {
@@ -135,7 +135,7 @@ onBeforeUnmount(() => {
             </Button>
             <Button v-else variant="secondary" size="default"
               :class="['canvas-corner-btn', sidebarOpen && 'canvas-corner-btn-open']"
-              :title="sidebarOpen ? '收起图层面板' : '打开图层面板'" @click="sidebarOpen = !sidebarOpen">
+              :title="sidebarOpen ? '收起图层' : '展开图层'" @click="sidebarOpen = !sidebarOpen">
               <Layers class="size-3.5" /> 图层
             </Button>
             <MapControls v-if="!tool.focusMode" />

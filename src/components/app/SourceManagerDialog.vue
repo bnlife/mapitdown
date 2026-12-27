@@ -83,8 +83,8 @@ async function clearCache() {
     <DialogContent class="flex max-h-[86vh] flex-col gap-3 p-4 sm:max-w-[520px]">
       <div class="pr-8">
         <DialogTitle class="text-sm font-medium">管理图源</DialogTitle>
-        <DialogDescription class="text-xs text-muted-foreground">
-          内置预设不可删除；自定义图源会写进本机配置，随工程一起保留。
+        <DialogDescription class="text-muted-foreground">
+          自定义图源保存在本机配置
         </DialogDescription>
       </div>
 
@@ -92,9 +92,9 @@ async function clearCache() {
         <div class="flex flex-col gap-4">
           <div>
             <div class="panel-label mb-1.5">自定义图源 · {{ customSources.length }}</div>
-            <div v-if="!customSources.length" class="text-xs text-muted-foreground">暂无</div>
+            <div v-if="!customSources.length" class="text-muted-foreground">暂无</div>
             <div v-for="s in customSources" :key="s.id"
-              class="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-xs">
+              class="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
               <span class="min-w-0 flex-1 truncate">{{ s.name }}</span>
               <span class="shrink-0 text-muted-foreground">{{ s.kind === 'overlay' ? '叠加层' : '底图' }}</span>
               <Button variant="ghost" size="icon" class="size-6 shrink-0" title="删除" @click="remove(s.id)">
@@ -122,8 +122,8 @@ async function clearCache() {
               <Label class="panel-label">512px 瓦片</Label>
               <Switch v-model="customTileSize" />
             </div>
-            <p class="text-xs text-muted-foreground">
-              ArcGIS 服务常用 {'{z}/{y}/{x}'} 顺序，标准 XYZ 用 {'{z}/{x}/{y}'}，模板写什么顺序就按什么顺序取。
+            <p class="text-muted-foreground">
+              按模板顺序取瓦片，如 {z}/{x}/{y}
             </p>
             <Button size="default" @click="addSource">添加并保存</Button>
           </div>
@@ -131,20 +131,20 @@ async function clearCache() {
       </ScrollArea>
 
       <div class="flex items-center justify-between border-t pt-2">
-        <div class="flex items-center gap-1 text-xs text-muted-foreground">
+        <div class="flex items-center gap-1 text-muted-foreground">
           <HardDrive class="size-3.5" /> {{ statsText }}
           <Tooltip>
             <TooltipTrigger as-child>
-              <Button variant="ghost" size="icon" class="size-6" aria-label="缓存机制说明">
+              <Button variant="ghost" size="icon" class="size-6" aria-label="缓存说明">
                 <CircleHelp class="size-3.5" />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top">
-              瓦片按图源分目录缓存，命中缓存不再请求源站；源站失败时回退旧缓存。
+              瓦片缓存在本地，离线时可用
             </TooltipContent>
           </Tooltip>
         </div>
-        <Button variant="ghost" size="default" class="h-6 text-xs" @click="clearCache">清空缓存</Button>
+        <Button variant="ghost" size="default" class="h-7" @click="clearCache">清空缓存</Button>
       </div>
     </DialogContent>
   </Dialog>

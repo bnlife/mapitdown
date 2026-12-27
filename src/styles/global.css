@@ -1,5 +1,19 @@
 @import "tailwindcss";
 
+@theme {
+  /* 阶段 33：全项目统一字号 14px（与文件菜单一致），不再出现 10–13px 小字 */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.45;
+  --text-lg: 0.875rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 0.875rem;
+  --text-xl--line-height: 1.45;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -55,10 +69,10 @@
     @apply flex flex-col gap-1.5 p-3 border-b border-border last:border-b-0;
   }
   .panel-label {
-    @apply text-xs text-muted-foreground;
+    @apply text-sm text-muted-foreground;
   }
   .zoom-limit {
-    @apply shrink-0 rounded px-1 text-[10px] tabular-nums text-muted-foreground;
+    @apply shrink-0 rounded px-1 text-sm tabular-nums text-muted-foreground;
     opacity: 0.7;
   }
   .tool-btn {
@@ -184,9 +198,9 @@
   background: var(--card);
 }
 .panel-tab {
-  height: 28px;
+  height: 30px;
   padding: 0 10px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted-foreground);
 }
 .panel-tab-active,
@@ -204,11 +218,11 @@
   top: 12px;
   left: 12px;
   z-index: 10;
-  height: 30px;
+  height: 32px;
   gap: 6px;
   padding: 0 10px;
   background: var(--card);
-  font-size: 12px;
+  font-size: 14px;
 }
 .canvas-corner-btn-open,
 .canvas-corner-btn-open:hover {
@@ -218,10 +232,10 @@
 
 /* 侧栏「＋ 添加」按钮 */
 .overlay-add-btn {
-  height: 28px;
+  height: 30px;
   gap: 3px;
   padding: 0 7px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted-foreground);
 }
 .overlay-add-btn:hover {
@@ -341,9 +355,9 @@
   width: 22px;
 }
 .task-inline-input {
-  height: 24px;
+  height: 26px;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: 14px;
 }
 .task-dialog-head {
   display: flex;
@@ -354,10 +368,10 @@
   border-bottom: 0.5px solid var(--border);
 }
 .task-new-btn {
-  height: 26px;
+  height: 28px;
   gap: 3px;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: 14px;
   color: var(--muted-foreground);
 }
 .task-dialog-list {
@@ -375,17 +389,17 @@
   gap: 3px;
 }
 .task-confirm-btn {
-  height: 24px;
+  height: 28px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: 14px;
 }
 
 /* 顶栏文件菜单按钮（位于顶栏最左） */
 .topbar-file-btn {
-  height: 30px;
+  height: 32px;
   gap: 3px;
   padding: 0 8px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--foreground);
 }
@@ -441,7 +455,7 @@
   flex: none;
   padding: 8px 12px;
   border-top: 0.5px solid var(--border);
-  font-size: 11px;
+  font-size: 14px;
   color: var(--muted-foreground);
 }
 
@@ -519,9 +533,9 @@
   background: rgba(255, 255, 255, 0.95);
   color: #1f2937;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 16px;
+  line-height: 20px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -550,7 +564,7 @@
   color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
   font-weight: 700;
-  font-size: 11.5px;
+  font-size: 14px;
 }
 
 /* 跟随鼠标的坐标提示：纯数值，深色胶囊样式与量测光标气泡一致 */
@@ -561,8 +575,8 @@
   border-radius: 5px;
   background: rgb(17 24 39 / 0.82);
   color: #fff;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
@@ -641,16 +655,15 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 9px;
-  line-height: 11px;
-  letter-spacing: 0.04em;
+  font-size: 14px;
+  line-height: 18px;
   opacity: 0.86;
 }
 .basemap-fab-name {
   overflow: hidden;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 14px;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -721,7 +734,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, #fef3c7 84%, var(--card));
   color: #92400e;
-  font-size: 11px;
+  font-size: 14px;
   line-height: 1.5;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
 }
@@ -783,7 +796,7 @@
   border-radius: 8px;
   background: var(--card);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.5;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
   transform: translateX(-50%);
@@ -823,9 +836,9 @@
 }
 .style-row-label {
   flex: none;
-  width: 44px;
-  font-size: 11px;
-  line-height: 1.4;
+  width: 48px;
+  font-size: 14px;
+  line-height: 1.3;
   color: var(--muted-foreground);
 }
 .style-opts {
@@ -834,12 +847,12 @@
   gap: 4px;
 }
 .style-opt {
-  height: 22px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 7px;
   border-radius: 6px;
   background: var(--muted);
-  font-size: 11px;
-  line-height: 22px;
+  font-size: 14px;
+  line-height: 28px;
   color: var(--muted-foreground);
   transition: background-color 0.1s, color 0.1s;
 }
@@ -856,8 +869,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 22px;
+  width: 40px;
+  height: 28px;
   border-radius: 6px;
   background: var(--muted);
   color: var(--muted-foreground);
@@ -876,7 +889,7 @@
   align-items: center;
   align-self: flex-start;
   gap: 2px;
-  font-size: 11px;
+  font-size: 14px;
   line-height: 1.4;
   color: var(--muted-foreground);
 }
@@ -884,7 +897,7 @@
   color: var(--foreground);
 }
 .style-value {
-  font-size: 11px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
   color: var(--muted-foreground);
 }
@@ -892,4 +905,10 @@
   height: 1px;
   margin: 2px 0;
   background: var(--border);
+}
+
+/* Toast（vue-sonner）默认 13px，统一到 14px */
+[data-sonner-toast][data-styled='true'],
+[data-sonner-toast][data-styled='true'] [data-description] {
+  font-size: 14px;
 }

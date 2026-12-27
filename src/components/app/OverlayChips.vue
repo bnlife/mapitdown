@@ -43,8 +43,8 @@ function iconFor(s: TileSource): Component {
         </TooltipTrigger>
         <TooltipContent side="bottom" class="max-w-56">
           <span class="font-medium">{{ s.name }}</span>
-          <span class="block text-[11px] opacity-70">
-            {{ overlays.hasSource(s.id) ? '已叠加 · 点击取消' : '点击叠加' }} · 瓦片上限 z{{ s.max_zoom }}
+          <span class="block opacity-70">
+            {{ overlays.hasSource(s.id) ? '点击取消' : '点击叠加' }}
           </span>
         </TooltipContent>
       </Tooltip>

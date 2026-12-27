@@ -10,9 +10,9 @@ const tool = useToolStore()
 function toggleLock() {
   tool.toggleViewLock()
   if (tool.viewLocked) {
-    toast('视野已锁定', { description: '地图不可拖动或缩放；绘制、样式、量测照常' })
+    toast('视野已锁定', { description: '地图不可拖动缩放' })
   } else {
-    toast('视野已解锁', { description: '地图恢复拖动与缩放' })
+    toast('视野已解锁', { description: '地图可拖动缩放' })
   }
 }
 </script>
@@ -29,7 +29,7 @@ function toggleLock() {
         </Button>
       </TooltipTrigger>
       <TooltipContent side="left">
-        {{ tool.viewLocked ? '解锁视野' : '锁定视野（地图不可拖动缩放）' }}
+        {{ tool.viewLocked ? '解锁视野' : '锁定视野' }}
       </TooltipContent>
     </Tooltip>
   </div>

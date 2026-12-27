@@ -53,8 +53,8 @@ defineExpose({ collapse })
 
 <template>
   <button type="button" :class="['basemap-fab', !isOpen && 'basemap-fab-collapsed']"
-    :title="isOpen ? `切换底图 · 当前：${sources.active?.name ?? '—'}` : '悬停展开底图控件'"
-    :aria-label="isOpen ? '切换底图' : '悬停展开底图控件'" :aria-expanded="isOpen"
+    :title="isOpen ? `切换底图：${sources.active?.name ?? '—'}` : '底图控件'"
+    :aria-label="isOpen ? '切换底图' : '底图控件'" :aria-expanded="isOpen"
     @mouseenter="peek = true" @mouseleave="peek = false" @click="onClick">
     <img v-if="thumb" :src="thumb" alt="" class="basemap-fab-thumb" draggable="false" />
     <span v-else class="basemap-fab-fallback">

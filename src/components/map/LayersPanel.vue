@@ -77,10 +77,8 @@ function onOpacity(row: StackRow, v: unknown) {
       <div class="flex flex-col gap-0.5 p-2">
         <div v-if="rows.length === 0"
           class="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
-          <span class="text-sm text-muted-foreground">还没有图层</span>
-          <span class="text-xs leading-relaxed text-muted-foreground">
-            点右上角「添加」叠加参考瓦片、内置专题，或导入 GeoJSON / CSV
-          </span>
+          <span class="text-muted-foreground">还没有图层</span>
+          <span class="text-muted-foreground">点「添加」叠加图层或导入数据</span>
         </div>
 
         <div v-for="row in rows" :key="row.key" class="layer-group">
@@ -95,10 +93,10 @@ function onOpacity(row: StackRow, v: unknown) {
             </Button>
             <Layers3 v-if="row.kind === 'raster'" class="size-3.5 shrink-0 text-muted-foreground" />
             <Shapes v-else class="size-3.5 shrink-0 text-muted-foreground" />
-            <span class="min-w-0 flex-1 truncate text-[13px]"
-              :title="row.attribution ? `${row.name} · 数据：${row.attribution}` : row.name">{{ row.name }}</span>
+            <span class="min-w-0 flex-1 truncate"
+              :title="row.attribution ? `${row.name} · ${row.attribution}` : row.name">{{ row.name }}</span>
             <span v-if="row.kind === 'vector'"
-              class="shrink-0 pr-1 text-[11px] tabular-nums text-muted-foreground">{{ row.featureCount }}</span>
+              class="shrink-0 pr-1 tabular-nums text-muted-foreground">{{ row.featureCount }}</span>
             <div class="layer-row-actions">
               <Button v-if="row.bbox" variant="ghost" size="icon" class="size-6" title="缩放到图层"
                 @click.stop="emit('fit', row.bbox!)">
@@ -118,10 +116,10 @@ function onOpacity(row: StackRow, v: unknown) {
             </div>
           </div>
           <div v-if="row.kind === 'raster'" class="layer-opacity">
-            <span class="shrink-0 text-[11px] text-muted-foreground">透明度</span>
+            <span class="shrink-0 text-muted-foreground">透明度</span>
             <Slider class="flex-1" :model-value="[Math.round(row.opacity * 100)]" :min="0" :max="100" :step="5"
               @update:model-value="(v: unknown) => onOpacity(row, v)" />
-            <span class="w-8 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
+            <span class="w-10 shrink-0 text-right tabular-nums text-muted-foreground">
               {{ Math.round(row.opacity * 100) }}%
             </span>
           </div>

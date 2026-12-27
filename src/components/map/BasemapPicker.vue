@@ -77,14 +77,14 @@ async function pick(s: TileSource) {
       <div class="flex items-center pr-8">
         <DialogTitle class="text-sm font-medium">底图选择</DialogTitle>
       </div>
-      <DialogDescription class="sr-only">按分类浏览底图预设，选择一张作为不透明栈底，选完自动收起。</DialogDescription>
+      <DialogDescription class="sr-only">选择底图</DialogDescription>
 
       <ScrollArea class="min-h-0 flex-1 pr-1">
         <div class="flex flex-col gap-3">
           <div v-for="g in sources.basemapGroups" :key="g.category">
             <div class="mb-1.5 flex items-center gap-2">
-              <span class="text-xs font-semibold text-foreground">{{ g.category }}</span>
-              <span class="text-[11px] tabular-nums text-muted-foreground">{{ g.items.length }}</span>
+              <span class="font-semibold text-foreground">{{ g.category }}</span>
+              <span class="tabular-nums text-muted-foreground">{{ g.items.length }}</span>
               <span class="h-px flex-1 bg-border" />
             </div>
             <div class="grid grid-cols-4 gap-2">
@@ -98,7 +98,7 @@ async function pick(s: TileSource) {
                     <Check class="size-3" />
                   </span>
                 </span>
-                <span class="w-full truncate text-left text-xs leading-tight">{{ s.name }}</span>
+                <span class="w-full truncate text-left leading-tight">{{ s.name }}</span>
               </Button>
             </div>
           </div>

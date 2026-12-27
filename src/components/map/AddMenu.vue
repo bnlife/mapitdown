@@ -84,15 +84,15 @@ async function importData(): Promise<void> {
 <template>
   <DropdownMenu v-model:open="expanded">
     <DropdownMenuTrigger as-child>
-      <Button variant="ghost" size="default" class="overlay-add-btn" title="添加图层、专题数据或导入数据">
+      <Button variant="ghost" size="default" class="overlay-add-btn" title="添加图层">
         <Plus class="size-3.5" />
         <span class="whitespace-nowrap">添加</span>
         <ChevronDown class="size-3 text-muted-foreground" />
       </Button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" class="w-72">
-      <DropdownMenuLabel class="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-        <Layers3 class="size-3" /> 叠加层 · 参考瓦片
+    <DropdownMenuContent align="end" class="w-80">
+      <DropdownMenuLabel class="flex items-center gap-1.5 font-medium text-muted-foreground">
+        <Layers3 class="size-3" /> 叠加层
       </DropdownMenuLabel>
       <DropdownMenuItem v-for="s in sources.overlayCatalog" :key="s.id"
         class="gap-2" @select="(e: Event) => toggleOverlay(s, e)">
@@ -105,16 +105,16 @@ async function importData(): Promise<void> {
       </DropdownMenuItem>
 
       <DropdownMenuSeparator />
-      <DropdownMenuLabel class="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-        <Landmark class="size-3" /> 内置专题数据 · 矢量图层
+      <DropdownMenuLabel class="flex items-center gap-1.5 font-medium text-muted-foreground">
+        <Landmark class="size-3" /> 内置专题
       </DropdownMenuLabel>
       <DropdownMenuItem v-for="d in BUILTIN_DATASETS" :key="d.id"
         class="gap-2" @select="(e: Event) => toggleBuiltin(d, e)">
         <span class="min-w-0 flex-1">
           <span class="block truncate">{{ d.name }}</span>
-          <span class="block truncate text-[10px] text-muted-foreground">{{ d.description }}</span>
+          <span class="block truncate text-muted-foreground">{{ d.description }}</span>
         </span>
-        <span class="shrink-0 text-[10px] tabular-nums text-muted-foreground">{{ d.featureCount }}</span>
+        <span class="shrink-0 tabular-nums text-muted-foreground">{{ d.featureCount }}</span>
         <Check v-if="layers.hasBuiltin(d.id)" class="size-3.5 shrink-0 text-primary" />
         <span v-else class="size-3.5 shrink-0" />
       </DropdownMenuItem>
@@ -123,7 +123,7 @@ async function importData(): Promise<void> {
       <DropdownMenuItem class="gap-2" @select="() => importData()">
         <Upload class="size-3.5" />
         <span class="min-w-0 flex-1 truncate">导入本地数据</span>
-        <span class="shrink-0 text-[10px] text-muted-foreground">GeoJSON / CSV</span>
+        <span class="shrink-0 text-muted-foreground">GeoJSON / CSV</span>
       </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>

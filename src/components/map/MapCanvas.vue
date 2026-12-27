@@ -128,16 +128,12 @@ const measureHint = computed(() => {
   const m = measureInfo.value
   if (!m) return ''
   if (!m.finished) {
-    if (m.points.length === 0) {
-      return m.kind === 'line'
-        ? '单击地图开始测距 · 按住空白处可平移地图 · Esc 退出'
-        : '单击地图开始测面积 · 按住空白处可平移地图 · Esc 退出'
-    }
+    if (m.points.length === 0) return '单击起点 · Esc 退出'
     return m.kind === 'line'
-      ? '单击加点 · 拖动节点微调 · 双击/回车完成 · Backspace/右键撤销 · Esc 取消'
-      : '依次单击围出区域，点起点或双击/回车闭合 · 拖动节点微调 · Backspace/右键撤销 · Esc 取消'
+      ? '单击加点 · 双击/回车完成 · Esc 取消'
+      : '依次单击围出区域 · 双击/回车闭合 · Esc 取消'
   }
-  return '拖动节点可微调 · 单击空白开始下一次测量 · Esc 清除并退出'
+  return '拖动节点微调 · 单击空白重新测量 · Esc 清除'
 })
 
 /**
@@ -890,7 +886,7 @@ function finishStroke() {
   layerStore.appendFeature(feature)
   pushUndo({ kind: 'add', layerId: layerStore.activeId, feature })
   if (res.kind === 'loop' && Math.max(res.trimmedHead, res.trimmedTail) >= 6) {
-    toast.success('已自动闭合成面', { description: '首尾相交处闭合，多余笔头笔尾已裁掉 · Ctrl+Z 撤销' })
+    toast.success('已自动闭合成面', { description: 'Ctrl+Z 撤销' })
   }
   clearPenPreview()
 }
@@ -1145,7 +1141,7 @@ function finishEraseSession() {
   eraseSession = null
   eraseShapes = null
   if (s.count > 0) {
-    toast(`已擦除 ${s.count} 个要素`, { id: 'erase-toast', description: 'Ctrl+Z 撤销擦除', duration: 1600 })
+    toast(`已擦除 ${s.count} 个要素`, { id: 'erase-toast', description: 'Ctrl+Z 撤销', duration: 1600 })
   }
 }
 
@@ -1177,7 +1173,7 @@ function clearActiveLayer() {
   const removed = layerStore.clearFeatures(l.id)
   if (!removed.length) return
   pushUndo({ kind: 'clear', layerId: l.id, features: removed })
-  toast.success(`已清空「${l.name}」${removed.length} 个要素`, { description: 'Ctrl+Z 可撤销', duration: 2200 })
+  toast.success(`已清空 ${removed.length} 个要素`, { description: 'Ctrl+Z 撤销', duration: 2200 })
 }
 
 // ---- 自定义平移（手绘模式下空格/笔侧键/中键拖动，替代被禁用的 MapLibre 拖拽） ----
@@ -1975,7 +1971,7 @@ async function copyMeasureResult() {
     : `面积 ${formatArea(m.area ?? 0)}${m.perimeter != null ? `（周长 ${formatDistance(m.perimeter)}）` : ''}`
   const ok = await copyText(text)
   if (ok) toast.success('已复制测量结果', { description: text })
-  else toast.error('复制失败，请手动记录结果')
+  else toast.error('复制失败')
 }
 
 function clearMeasureFromCard() {
@@ -2222,13 +2218,13 @@ const ready = computed(() => !!sourceStore.active)
   <div class="relative h-full w-full bg-muted">
     <div ref="container"
       :class="['h-full w-full', toolStore.isMeasure && 'measure-cursor', toolStore.isFreehand && 'freehand-cursor', toolStore.mode === 'erase' && 'erase-cursor']" />
-    <div v-if="!ready" class="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-      正在初始化图源…
+    <div v-if="!ready" class="absolute inset-0 flex items-center justify-center text-muted-foreground">
+      加载中…
     </div>
     <div v-if="coordTip" class="cursor-coord" :style="coordTip.style">{{ coordTip.text }}</div>
     <div v-if="toolStore.mode === 'point' || (toolStore.isDrawing && !toolStore.isMeasure)"
-      class="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-md border bg-card px-3 py-1.5 text-xs shadow-sm">
-      <template v-if="toolStore.mode === 'point'">单击地图放点 · Esc 退出</template>
+      class="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-md border bg-card px-3 py-1.5 shadow-sm">
+      <template v-if="toolStore.mode === 'point'">单击放点 · Esc 退出</template>
       <template v-else>
         单击加点 · 双击/回车完成 · Esc 取消<span v-if="toolStore.measureText"> · {{ toolStore.measureText }}</span>
       </template>
@@ -2237,9 +2233,9 @@ const ready = computed(() => !!sourceStore.active)
     <!-- 橡皮擦模式提示条：说明 + 一键清空当前图层（保留图层与样式，可撤销） -->
     <div v-if="toolStore.mode === 'erase'" class="erase-bar"
       @mousedown.stop @dblclick.stop @contextmenu.stop @wheel.stop>
-      <span>橡皮擦：按住鼠标拖动，轨迹触及到的要素即删除 · 空格拖动平移 · Ctrl+Z 撤销 · Esc 退出</span>
-      <Button variant="secondary" class="h-7 shrink-0 px-2 text-xs"
-        :title="layerStore.active ? `清空「${layerStore.active.name}」的 ${activeFeatureCount} 个要素（可撤销）` : '没有活动图层'"
+      <span>按住拖动擦除 · Ctrl+Z 撤销 · Esc 退出</span>
+      <Button variant="secondary" class="h-7 shrink-0 px-2"
+        :title="layerStore.active ? '清空当前图层（可撤销）' : '没有活动图层'"
         @click="clearActiveLayer">
         <Trash2 class="size-3" /> 清空当前图层<template v-if="activeFeatureCount">（{{ activeFeatureCount }}）</template>
       </Button>
@@ -2248,12 +2244,12 @@ const ready = computed(() => !!sourceStore.active)
     <!-- 手绘模式提示：操作说明 + 未检测到数位板时的提醒（鼠标也能画，不阻断操作） -->
     <div v-if="toolStore.isFreehand"
       class="pointer-events-none absolute left-1/2 top-3 z-10 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-col items-center gap-1.5">
-      <div class="rounded-md border bg-card px-3 py-1.5 text-center text-xs shadow-sm">
-        笔或鼠标按住拖动画线，首尾相交自动闭合成面 · 双击并按住上下拖缩放 · 空格拖动平移 · Ctrl+Z 撤销上一笔 · Esc 退出
+      <div class="rounded-md border bg-card px-3 py-1.5 text-center shadow-sm">
+        按住拖动绘制 · 首尾相接自动闭合 · Esc 退出
       </div>
       <div v-if="!toolStore.penSeen" class="pen-hint">
         <Tablet class="size-3.5 shrink-0" />
-        <span>未检测到数位板：现在可用鼠标手绘；若数位板已连接仍见此提示，请检查 Wacom 驱动是否启用 Windows Ink</span>
+        <span>未检测到数位板，可用鼠标绘制</span>
       </div>
     </div>
 
@@ -2265,43 +2261,43 @@ const ready = computed(() => !!sourceStore.active)
     <div v-if="measureInfo" class="measure-card" @mousedown.stop @dblclick.stop @contextmenu.stop @wheel.stop>
       <div class="flex items-center gap-3">
         <div class="flex min-w-0 flex-col">
-          <span class="text-[11px] font-medium text-muted-foreground">{{ measureTitle }}</span>
+          <span class="font-medium text-muted-foreground">{{ measureTitle }}</span>
           <div class="flex items-baseline gap-2">
-            <span class="text-lg font-semibold leading-tight tabular-nums">
+            <span class="font-semibold leading-tight tabular-nums">
               {{ measureInfo.kind === 'line'
                 ? (measureInfo.total != null ? formatDistance(measureInfo.total) : '—')
                 : (measureInfo.area != null ? formatArea(measureInfo.area) : '—') }}
             </span>
-            <span v-if="measureInfo.perimeter != null" class="text-[11px] tabular-nums text-muted-foreground">
+            <span v-if="measureInfo.perimeter != null" class="tabular-nums text-muted-foreground">
               周长 {{ formatDistance(measureInfo.perimeter) }}
             </span>
-            <span v-if="measureInfo.segments.length > 0" class="text-[11px] tabular-nums text-muted-foreground">
+            <span v-if="measureInfo.segments.length > 0" class="tabular-nums text-muted-foreground">
               {{ measureInfo.segments.length }} {{ measureInfo.kind === 'line' ? '段' : '边' }}
             </span>
           </div>
         </div>
         <div class="ml-auto flex shrink-0 items-center gap-1">
           <template v-if="!measureInfo.finished">
-            <Button variant="ghost" class="h-7 px-2 text-xs"
+            <Button variant="ghost" class="h-7 px-2"
               :disabled="measureInfo.points.length === 0" @click="undoPoint">撤销</Button>
-            <Button variant="secondary" class="h-7 px-2 text-xs"
+            <Button variant="secondary" class="h-7 px-2"
               :disabled="!measureInfo.canFinish" @click="finishDraft">完成</Button>
-            <Button variant="ghost" size="icon" class="size-7" aria-label="取消测量" title="取消（Esc）"
+            <Button variant="ghost" size="icon" class="size-7" aria-label="取消测量" title="取消"
               @click="cancelMeasure">
               <X class="size-3.5" />
             </Button>
           </template>
           <template v-else>
-            <Button variant="secondary" class="h-7 px-2 text-xs" @click="copyMeasureResult">
+            <Button variant="secondary" class="h-7 px-2" @click="copyMeasureResult">
               <Copy class="size-3" /> 复制
             </Button>
-            <Button variant="ghost" class="h-7 px-2 text-xs" @click="clearMeasureFromCard">
+            <Button variant="ghost" class="h-7 px-2" @click="clearMeasureFromCard">
               <Trash2 class="size-3" /> 清除
             </Button>
           </template>
         </div>
       </div>
-      <div class="text-[11px] leading-4 text-muted-foreground">{{ measureHint }}</div>
+      <div class="leading-5 text-muted-foreground">{{ measureHint }}</div>
     </div>
   </div>
 </template>
