@@ -968,48 +968,71 @@
   line-height: 1.3;
   color: var(--muted-foreground);
 }
+/* 组头：整行可点，一次只展开一组，其余组折叠为带实时预览的一行 */
+.style-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+}
+.style-group-head:hover .style-preview {
+  border-color: var(--muted-foreground);
+}
+/* 选项行：整行一个浅灰圆角槽，选中项白底微阴影（分段控件） */
 .style-opts {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--muted);
 }
 .style-opt {
-  height: 28px;
-  padding: 0 7px;
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 26px;
+  padding: 0 2px;
   border-radius: 6px;
-  background: var(--muted);
   font-size: 14px;
-  line-height: 28px;
+  line-height: 1;
+  white-space: nowrap;
   color: var(--muted-foreground);
-  transition: background-color 0.1s, color 0.1s;
+  transition: background-color 0.12s, color 0.12s, box-shadow 0.12s;
 }
 .style-opt:hover {
   color: var(--foreground);
 }
 .style-opt-active,
 .style-opt-active:hover {
-  background: var(--foreground);
-  color: var(--background);
-  font-weight: 500;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.14);
 }
 .style-icon-opt {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 28px;
+  min-width: 0;
+  height: 26px;
   border-radius: 6px;
-  background: var(--muted);
   color: var(--muted-foreground);
-  transition: background-color 0.1s, color 0.1s;
+  transition: background-color 0.12s, color 0.12s, box-shadow 0.12s;
 }
 .style-icon-opt:hover {
   color: var(--foreground);
 }
 .style-icon-opt-active,
 .style-icon-opt-active:hover {
-  background: var(--foreground);
-  color: var(--background);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.14);
 }
 .style-more {
   display: inline-flex;

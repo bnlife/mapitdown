@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, reactive, type Component } from 'vue'
-import { ChevronRight, Circle, Minus, Pentagon } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, reactive, ref, watch, type Component } from 'vue'
+import { ChevronDown, ChevronRight, Circle, Minus, Pentagon } from 'lucide-vue-next'
 import { Slider } from '@/components/ui/slider'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useLayerStore } from '@/stores/layerStore'
@@ -220,23 +220,51 @@ const groupEls: Partial<Record<GroupKey, HTMLElement>> = {}
 function setGroupEl(key: GroupKey, el: unknown) {
   if (el) groupEls[key] = el as HTMLElement
 }
-function focusGroup(key: GroupKey | null) {
-  if (!key) return
-  nextTick(() => {
-    const el = groupEls[key]
-    if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  })
-}
+/** 互斥折叠：组头常驻（带实时预览），一次只展开一组，点另一组自动切换。 */
+const expandedGroup = ref<GroupKey | null>(null)
 function toolGroup(): GroupKey | null {
   if (tool.mode === 'point') return 'point'
   if (tool.mode === 'line') return 'line'
   if (tool.mode === 'polygon') return 'area'
   return null
 }
+function defaultGroup(): GroupKey | null {
+  const gs = groups.value
+  if (!gs.length) return null
+  const prefer = layers.lastAppendedKind ? kindGroup(layers.lastAppendedKind) : toolGroup()
+  if (prefer && gs.some((g) => g.key === prefer)) return prefer
+  return gs[0].key
+}
+function toggleGroup(k: GroupKey) {
+  expandedGroup.value = expandedGroup.value === k ? null : k
+}
+function focusGroup(key: GroupKey | null) {
+  if (!key) return
+  if (groups.value.some((g) => g.key === key)) expandedGroup.value = key
+  nextTick(() => {
+    const el = groupEls[key]
+    if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  })
+}
+
+// 活动图层或几何类型变化（切图层、新增/清空要素）时，展开组失效就回退到默认组
+watch(groups, (gs) => {
+  if (!gs.length) {
+    expandedGroup.value = null
+    return
+  }
+  if (!expandedGroup.value || !gs.some((g) => g.key === expandedGroup.value)) {
+    expandedGroup.value = defaultGroup()
+  }
+})
+watch(() => layer.value?.id, () => {
+  expandedGroup.value = defaultGroup()
+})
 
 onMounted(() => {
-  if (layers.lastAppendedKind) focusGroup(kindGroup(layers.lastAppendedKind))
-  else focusGroup(toolGroup())
+  const prefer = layers.lastAppendedKind ? kindGroup(layers.lastAppendedKind) : toolGroup()
+  if (prefer && groups.value.some((g) => g.key === prefer)) focusGroup(prefer)
+  else expandedGroup.value = defaultGroup()
 })
 
 defineExpose({ focusGroup })
@@ -256,14 +284,14 @@ defineExpose({ focusGroup })
 
       <ScrollArea v-if="groups.length" class="min-h-0 flex-1">
         <div class="flex flex-col">
-          <div v-for="g in groups" :key="g.key" :ref="(el) => setGroupEl(g.key, el)" class="panel-section gap-2.5">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-1.5">
-                <component :is="g.icon" class="size-3.5 text-muted-foreground" />
-                <span class="font-medium text-foreground">{{ g.label }}</span>
-              </div>
+          <div v-for="g in groups" :key="g.key" :ref="(el) => setGroupEl(g.key, el)"
+            class="panel-section gap-2.5">
+            <button type="button" class="style-group-head" :aria-expanded="expandedGroup === g.key"
+              :title="expandedGroup === g.key ? '收起' : '展开'" @click="toggleGroup(g.key)">
+              <component :is="g.icon" class="size-3.5 shrink-0 text-muted-foreground" />
+              <span class="font-medium text-foreground">{{ g.label }}</span>
               <!-- 当前样式实时小样（颜色 / 粗细 / 虚实 / 描边） -->
-              <div class="style-preview">
+              <div class="style-preview ml-auto">
                 <svg v-if="g.key === 'point'" width="56" height="20" viewBox="0 0 56 20" aria-hidden="true">
                   <circle cx="28" cy="10" :r="previewPointR(pt(g).radius)" :fill="pt(g).color"
                     :fill-opacity="pt(g).opacity" />
@@ -285,8 +313,11 @@ defineExpose({ focusGroup })
                     :stroke-dasharray="ar(g).strokeWidth > 0 ? previewDash(ar(g).strokeDash, previewAreaWidth(ar(g).strokeWidth)) : undefined" />
                 </svg>
               </div>
-            </div>
+              <ChevronDown :class="['size-4 shrink-0 text-muted-foreground transition-transform',
+                expandedGroup === g.key && 'rotate-180']" />
+            </button>
 
+            <template v-if="expandedGroup === g.key">
             <!-- ===== 点 ===== -->
             <template v-if="g.key === 'point'">
               <div>
@@ -487,6 +518,7 @@ defineExpose({ focusGroup })
                 </div>
               </template>
             </div>
+            </template>
           </div>
         </div>
       </ScrollArea>

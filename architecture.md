@@ -296,6 +296,7 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 - **容差**：`TOL_WIDTH = 0.6`、`TOL_OPACITY = 0.08`、`TOL_FILL = 0.09`；`presetIndex` 返回 -1 时该行无高亮，点档位才改写。
 - **描边三态**：`casingChoice(on, color)` → `none / light / dark`；`CASING_WHITE = #ffffff`、`CASING_DARK = #1f2937`，替代原 Switch + 描边色两行。
 - **不要退回**：面板里不要再塞回默认常驻的 px / 百分比滑块或文字 Switch；精确调整只能放在「更多」折叠里，预览与档位用 `global.css` 的 `.style-*` 语义变量样式。
+- **阶段 36 起**：三组互斥折叠（一次只展开一组，其余组头带预览小样）；选项行是分段槽（浅灰槽 + 选中白底微阴影），不要改回独立灰块 + 黑底白字。
 
 ### 内置专题数据层
 
@@ -354,3 +355,10 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 - **拖动排序**：`LayersPanel.vue` 每行左侧 `.layer-drag-handle`（`GripVertical`，`draggable="true"`）是唯一排序入口，上下箭头已删。`dragstart` 记录 `dragKey` 并把 `.layer-row` 设为拖拽影像；`.layer-group` 的 `dragover.prevent` 根据指针在 `.layer-row` 上半/下半维护 `dropTarget { key, pos }`，`.layer-drop-before/after` 伪元素画 2px 主色插入线，源行 `.layer-dragging` 降透明度；`drop` 计算插入下标（向下的 `from < insert` 先减一）后调用 `projectStore.moveStackTo(key, toIndex)` → `moveKeyTo(keys, key, toIndex)`（先删后插，原位返回原引用）。`stack.spec.ts` 覆盖。
 - **透明度折叠**：叠加层行右侧 `.layer-opacity-chip` 显示 `n%`，点击行或 chip 切换 `expandedRaster`（同时只展开一个，默认全收起），展开行下方渲染 `.layer-opacity`（透明度滑块）；矢量行点击切换 `layerStore.activeId` 并收起展开行。`.layer-group-active`（矢量活动，accent）与 `.layer-group-expanded`（叠加层展开，muted）区分两种态，滑块与行共享组背景。**默认每个图层一行**，避免滑块让人误以为图层更多。
 - **面板入口**：顶栏最右 `.topbar-layers-btn`（`Layers` 图标 + 图层，展开态 `.topbar-layers-btn-active`）；`App.vue` 传 `sidebarOpen`、收 `toggle-sidebar`。
+
+
+### 样式面板折叠与分段控件（阶段 36）
+
+- **互斥折叠**：`StylePanel.vue` 的 `expandedGroup: Ref<GroupKey | null>` 控制同一时间只展开一组；组头 `.style-group-head` 是整行 `<button>`（图标 + 名称 + `.style-preview` 实时小样 + 旋转 `ChevronDown`，`aria-expanded`），点另一组自动切换、再点当前组可全部收起。`defaultGroup()` 优先 `lastAppendedKind` / 当前工具对应组，`focusGroup` 展开并滚动到该组；`watch(groups)` 处理组失效回退，`watch(layer.id)` 切图层时重置。折叠组的预览小样仍实时反映样式。
+- **分段槽**：每行 `.style-opts` 是一个整行浅灰圆角槽（`background: var(--muted)`，padding 2，gap 2，圆角 8）；`.style-opt` 与 `.style-icon-opt` 等分宽度（`flex: 1 1 0`，height 26），未选中透明底，选中态白底卡片色 + 微阴影。行标签列宽 48px，槽可用宽 207px（4 档每格 49px，3 档 66px），不要给按钮加会改变宽度的 font-weight。
+- **保留**：10 色色板、档位数值、每组「更多」里的精确滑块与 `presetIndex` 容差高亮逻辑均未改。
