@@ -13,6 +13,16 @@ function nextId(): string {
   return `layer-${Date.now()}-${seq++}`
 }
 
+/** 自动命名绘制图层：第一个叫「绘制图层」，之后「绘制图层 2 / 3 …」避开已有名称。 */
+function nextDrawLayerName(layers: MapLayer[]): string {
+  const base = '绘制图层'
+  const names = new Set(layers.map((l) => l.name))
+  if (!names.has(base)) return base
+  let n = 2
+  while (names.has(`${base} ${n}`)) n++
+  return `${base} ${n}`
+}
+
 function defaultStyles(kinds: GeometryKind[], firstColor?: string): Record<string, LayerStyle> {
   const out: Record<string, LayerStyle> = {}
   kinds.forEach((k, i) => {
@@ -170,9 +180,23 @@ export const useLayerStore = defineStore('layer', {
       this.revision++
     },
 
+    /** 新建空白绘制图层：置于栈顶并设为活动图层，后续绘制落入其中。 */
+    newDrawLayer(): MapLayer {
+      const layer = this.addLayer({
+        name: nextDrawLayerName(this.layers),
+        collection: { type: 'FeatureCollection', features: [] },
+        kinds: [],
+      })
+      useProjectStore().markDirty()
+      return layer
+    },
+
     rename(id: string, name: string) {
       const l = this.layers.find((x) => x.id === id)
-      if (l) l.name = name
+      const next = name.trim()
+      if (!l || !next || l.name === next) return
+      l.name = next
+      useProjectStore().markDirty()
     },
 
     /** 绘制工具产出的要素追加到活动图层（无图层或活动层为内置只读层时自动新建绘制图层）。 */
@@ -180,7 +204,7 @@ export const useLayerStore = defineStore('layer', {
       let layer = this.active
       if (!layer || layer.builtinId) {
         layer = this.addLayer({
-          name: '绘制图层',
+          name: nextDrawLayerName(this.layers),
           collection: { type: 'FeatureCollection', features: [] },
           kinds: [],
         })

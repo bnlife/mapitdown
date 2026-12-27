@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Eye, EyeOff, Trash2, Crosshair, Layers3, Shapes, GripVertical } from 'lucide-vue-next'
+import { computed, nextTick, ref } from 'vue'
+import { Eye, EyeOff, Trash2, Crosshair, Layers3, Shapes, GripVertical, Plus, Pencil } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Slider } from '@/components/ui/slider'
@@ -84,9 +84,46 @@ function isRasterExpanded(row: StackRow): boolean {
 
 function removeRow(row: StackRow) {
   if (expandedRaster.value === row.id) expandedRaster.value = null
+  if (editingId.value === row.id) editingId.value = null
   if (row.kind === 'raster') overlays.remove(row.id)
   else layers.remove(row.id)
   project.markDirty()
+}
+
+function newDrawLayer() {
+  layers.newDrawLayer()
+  expandedRaster.value = null
+}
+
+/** 行内重命名：双击名称或点铅笔进入；Enter / 失焦保存，Esc 取消，空名不保存。 */
+const editingId = ref<string | null>(null)
+const editName = ref('')
+let editInputEl: HTMLInputElement | null = null
+
+function setEditInput(el: unknown) {
+  editInputEl = el instanceof HTMLInputElement ? el : null
+}
+
+function startRename(row: StackRow) {
+  if (row.kind !== 'vector') return
+  editingId.value = row.id
+  editName.value = row.name
+  nextTick(() => {
+    editInputEl?.focus()
+    editInputEl?.select()
+  })
+}
+
+function commitRename() {
+  const id = editingId.value
+  if (!id) return
+  const name = editName.value.trim()
+  editingId.value = null
+  if (name) layers.rename(id, name)
+}
+
+function cancelRename() {
+  editingId.value = null
 }
 
 function onOpacity(row: StackRow, v: unknown) {
@@ -158,10 +195,15 @@ function onDrop(e: DragEvent, row: StackRow) {
   <div class="flex h-full flex-col bg-card">
     <ScrollArea class="min-h-0 flex-1">
       <div class="flex flex-col gap-1 p-2">
+        <button type="button" class="layer-new-btn" title="新建空白绘制图层并设为活动图层"
+          @click="newDrawLayer">
+          <Plus class="size-3.5" /> 新建图层
+        </button>
+
         <div v-if="rows.length === 0"
           class="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
           <span class="text-muted-foreground">还没有图层</span>
-          <span class="text-muted-foreground">点顶栏叠加图标，或从文件菜单导入数据</span>
+          <span class="text-muted-foreground">点上方「新建图层」，或顶栏叠加图标</span>
         </div>
 
         <div v-for="row in rows" :key="row.key"
@@ -188,8 +230,14 @@ function onDrop(e: DragEvent, row: StackRow) {
             </Button>
             <Layers3 v-if="row.kind === 'raster'" class="size-3.5 shrink-0 text-muted-foreground" />
             <Shapes v-else class="size-3.5 shrink-0 text-muted-foreground" />
-            <span class="min-w-0 flex-1 truncate"
-              :title="row.attribution ? `${row.name} · ${row.attribution}` : row.name">{{ row.name }}</span>
+            <input v-if="editingId === row.id" :ref="setEditInput" v-model="editName"
+              class="layer-name-input" maxlength="60" aria-label="图层名称"
+              @click.stop @dblclick.stop @pointerdown.stop
+              @keydown.enter.prevent.stop="commitRename" @keydown.esc.prevent.stop="cancelRename"
+              @blur="commitRename" />
+            <span v-else class="min-w-0 flex-1 truncate"
+              :title="row.attribution ? `${row.name} · ${row.attribution}` : '双击重命名'"
+              @dblclick.stop="startRename(row)">{{ row.name }}</span>
             <button v-if="row.kind === 'raster'" type="button"
               :class="['layer-opacity-chip', isRasterExpanded(row) && 'layer-opacity-chip-open']"
               :title="expandedRaster === row.id ? '收起透明度' : '调整透明度'"
@@ -197,6 +245,10 @@ function onDrop(e: DragEvent, row: StackRow) {
             <span v-else
               class="shrink-0 pr-1 tabular-nums text-muted-foreground">{{ row.featureCount }}</span>
             <div class="layer-row-actions">
+              <Button v-if="row.kind === 'vector' && editingId !== row.id" variant="ghost" size="icon"
+                class="size-6" title="重命名" @click.stop="startRename(row)">
+                <Pencil class="size-3" />
+              </Button>
               <Button v-if="row.bbox" variant="ghost" size="icon" class="size-6" title="缩放到图层"
                 @click.stop="emit('fit', row.bbox!)">
                 <Crosshair class="size-3" />

@@ -379,3 +379,11 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 - **预览小样不是真实渲染**：`StylePanel.vue` 组头 `.style-preview` 里的面填充用 `previewFill(fillOpacity)` 抬高（`clamp(f * 1.4 + 0.18, 0.32, 0.8)`），否则 `淡 12%` 在 60×22 小框里像空心；地图上的填充仍走 `resolveAreaStyle` 原值，不要改真实值迁就小样。
 - **几何大类只建一次**：`MapCanvas.vue: syncLayers()` 用 `uniqueFamilies(l.kinds)`，同一 `geometry-type`（Point / LineString / Polygon）只建一套 fill / case / line / circle / 标注层；以前按 `l.kinds` 逐个 kind 建层，图层同时含 `Polygon` + `MultiPolygon` 时会叠两套、浓度翻倍。
 - `StylePanel.vue: styleOf(g)` 在组内按 `g.kinds` 找第一个存在的 `l.styles[k]`，不要只读 `kinds[0]`；`watch(layers.lastAppendedKind)` 让面板开着直接画时自动展开对应分组。
+
+
+### 右键切橡皮擦与多绘制图层（阶段 39）
+
+- **右键判定在 `MapCanvas.vue`**：只在 `pointerType === 'mouse'`、`button === 2` 时记录 `rightDown`，`pointerup` 位移 ≤ 4px 视为右键单击调用 `toolStore.toggleEraseFromDraw()`；右键拖动（>4px）不触发。`onContextMenu` 在 `toolStore.canRightClickErase || toolStore.isMeasure` 时 `preventDefault`。手绘 / 橡皮擦的临时平移仍靠空格、中键、笔侧键，不依赖鼠标右键。
+- **`toolStore.eraseReturn`**：右键从作画模式进橡皮擦时记住原画笔，再右键返回；任何显式 `setMode()`（顶栏按钮 / 快捷键 / Esc）都会清空它，手动进橡皮擦再右键回 `pan`。`DRAW_TOOLS` 为 `freehand / point / line / polygon`，量测与浏览不参与。
+- **绘制图层命名与归属**：`layerStore.nextDrawLayerName()` 生成「绘制图层」「绘制图层 2 …」唯一名；`newDrawLayer()` = `addLayer({ collection: 空 FeatureCollection, kinds: [] })` 置顶 + 设为活动层 + `markDirty()`；`appendFeature()` 在无活动层或活动层是内置只读层时也用它建层。所有绘制仍只进当前活动图层，按主题分层由用户点顶部「＋ 新建图层」后切换活动层实现。
+- **重命名**：`layerStore.rename(id, name)` 去空白、空名 / 同名不写、成功后 `markDirty()` 才会自动保存；`LayersPanel.vue` 用 `editingId / editName / editInputEl` 行内 `<input class="layer-name-input">`，双击名称或行内铅笔进入，Enter / 失焦提交、Esc 取消；参考叠加层不可改名。

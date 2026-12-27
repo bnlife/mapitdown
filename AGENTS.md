@@ -234,3 +234,12 @@ npm run tauri build  # 正式打包（release exe + NSIS 安装包）
   - `StylePanel.vue`：新增 `previewFill(f)`（`clamp(f * 1.4 + 0.18, 0.32, 0.8)`）只用于组头小样，让任何档位都看得出填充；`styleOf(g)` 改为在组内找第一个存在的样式键（避免 Multi* 组读不到样式回退默认）；`watch(layers.lastAppendedKind)` 在面板已展开时画完自动 `focusGroup` 切到对应分组。
 - **验证**：`npm run typecheck`、`npm test` 8 文件 57 passed、`npm run build`、`npx tauri build` 覆盖安装；CDP 复测：面板展开时画面后自动切到面样式，地图水色填充正常，组头小样显示填充。测试数据从 `.tools/backup-pre-stage38` 恢复并重启正常安装版。
 - **文档**：`AGENTS.md`、`architecture.md`、`.progress.md` 与记忆日志同步。
+
+
+## 阶段 39：右键切橡皮擦 + 多绘制图层 / 重命名（2026-12-27）
+
+- **右键切橡皮擦**：`toolStore` 新增 `DRAW_TOOLS = ['freehand','point','line','polygon']`、`eraseReturn` 状态与 `toggleEraseFromDraw()`（作画模式 → `erase` 并记住原画笔；`erase` → 回到 `eraseReturn`，没有则 `pan`）；`setMode` 会清空 `eraseReturn`，所以点顶栏 / 按 `E` / 按 `Esc` 进入或离开橡皮擦不带记忆。`MapCanvas.vue` 在 `pointerdown` 记录鼠标右键位置 `rightDown`（pointerType 仅 `mouse`），`pointerup` 时位移 ≤ `RIGHT_CLICK_SLOP = 4px` 才调用 `toggleEraseFromDraw`（右键拖动不触发），`pointercancel` / 窗口失焦清空；`onContextMenu` 在 `canRightClickErase || isMeasure` 时 `preventDefault`。提示文案：点「单击放点 · 右键切橡皮擦 · Esc 退出」、线/面「单击加点 · 双击/回车完成 · 右键切橡皮擦 · Esc 取消」、手绘「… · 右键切橡皮擦 · Esc 退出」；橡皮擦条从作画模式进入时带「右键返回画笔 · 按住拖动擦除 · Ctrl+Z 撤销 · Esc 退出」，手动进入时无首段。单测 `src/__tests__/toolStore.spec.ts` 4 例。
+- **多绘制图层**：`layerStore` 新增 `nextDrawLayerName(layers)`（第一个「绘制图层」，之后「绘制图层 2 / 3 …」避开已有名）、`newDrawLayer()`（`addLayer` 空 FeatureCollection + `kinds: []`，置顶并设为活动层，`markDirty()`）；`appendFeature` 自动建层也改用 `nextDrawLayerName`。`rename()` 加 trim / 空名不写 / 同名跳过，并 `markDirty()` 触发自动保存。
+- **界面**：`LayersPanel.vue` 顶部新增 `.layer-new-btn`「＋ 新建图层」虚线按钮（空态时同样可见）；矢量图层行双击名称或点行内铅笔（`Pencil` 图标，仅 vector）进入行内编辑 `.layer-name-input`（Enter 保存、Esc 取消、失焦保存、空名不保存）；新建 / 重命名都即时反映到列表与自动保存；`removeRow` 清理正在编辑的行；叠加层（参考瓦片）不可新建命名 / 不可改名。空态文案「点上方『新建图层』，或顶栏叠加图标」。
+- **验证**：typecheck、9 文件 61 tests、build、`tauri build` 覆盖安装；安装版 CDP 核对：`H` 手绘右键单击 → 橡皮擦（条含「右键返回画笔」）→ 再右键回手绘；右键拖动 70px 不切换；画面模式右键 → 橡皮擦 → 再右键回画面；`E` 手动进入橡皮擦右键回浏览；点「新建图层」出现「绘制图层 2」并激活，画面后该层要素 1、底部 `2 叠加层 · 2 数据图层 · 1 个要素`；双击名进入输入框改名「水系笔记」Enter 保存、Esc 取消、铅笔进入清空后 Enter 空名不保存；任务自动保存文件含改名后的图层与要素。测试数据从 `.tools/backup-pre-stage39` 恢复并重启正常安装版。
+- **文档**：四件套 + 记忆日志同步。

@@ -97,6 +97,9 @@ let pendingLabels = false
 let suppressClickUntil = 0
 let lastClickAt = 0
 let lastClickPoint: { x: number; y: number } | null = null
+/** 鼠标右键按下位置：抬起时位移 ≤ RIGHT_CLICK_SLOP 视为右键单击（作画 ⇄ 橡皮擦） */
+let rightDown: { x: number; y: number; pointerId: number } | null = null
+const RIGHT_CLICK_SLOP = 4
 let measureLayerHandlersBound = false
 let measureMarkers: maplibregl.Marker[] = []
 let cursorTip: maplibregl.Marker | null = null
@@ -1438,8 +1441,8 @@ function blockTouch(e: TouchEvent) {
 }
 
 function onContextMenu(e: MouseEvent) {
-  // 手绘模式下笔侧键 / 右键拖动用于平移，屏蔽弹出菜单
-  if (toolStore.isFreehand) e.preventDefault()
+  // 作画 / 橡皮擦 / 手绘 / 量测模式下屏蔽浏览器右键菜单（右键单击用于切橡皮擦或撤销量测点）
+  if (toolStore.canRightClickErase || toolStore.isMeasure) e.preventDefault()
 }
 
 function onPointerDown(e: PointerEvent) {
@@ -1455,6 +1458,12 @@ function onPointerDown(e: PointerEvent) {
     return
   }
   if (!map || !mapLoaded) return
+
+  // 鼠标右键：记录按下位置，抬起时位移很小视为「右键单击」（作画 ⇄ 橡皮擦）；右键拖动不触发
+  if (e.pointerType === 'mouse' && e.button === 2) {
+    rightDown = { x: e.clientX, y: e.clientY, pointerId: e.pointerId }
+    return
+  }
 
   if (e.pointerType === 'pen') {
     // 笔输入完全由本应用接管：阻止兼容鼠标事件，避免 MapLibre 自带拖拽/点击重复处理
@@ -1583,6 +1592,12 @@ function onWindowPointerMove(e: PointerEvent) {
 }
 
 function onWindowPointerUp(e: PointerEvent) {
+  if (e.pointerType === 'mouse' && e.button === 2 && rightDown) {
+    const moved = Math.hypot(e.clientX - rightDown.x, e.clientY - rightDown.y)
+    rightDown = null
+    if (moved <= RIGHT_CLICK_SLOP) toolStore.toggleEraseFromDraw()
+    return
+  }
   if (e.pointerType === 'pen') {
     penActive = false
     penGuardUntil = performance.now() + 350
@@ -1598,6 +1613,7 @@ function onWindowPointerUp(e: PointerEvent) {
 }
 
 function onWindowPointerCancel(e: PointerEvent) {
+  if (rightDown && rightDown.pointerId === e.pointerId) rightDown = null
   if (e.pointerType === 'pen') {
     penActive = false
     penGuardUntil = performance.now() + 350
@@ -1674,6 +1690,7 @@ function onWindowBlur() {
   awaitAllUp = false
   spaceDown = false
   penActive = false
+  rightDown = null
   ringVisible.value = false
   ringMode.value = ''
 }
@@ -2222,16 +2239,18 @@ const ready = computed(() => !!sourceStore.active)
     <div v-if="coordTip" class="cursor-coord" :style="coordTip.style">{{ coordTip.text }}</div>
     <div v-if="toolStore.mode === 'point' || (toolStore.isDrawing && !toolStore.isMeasure)"
       class="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-md border bg-card px-3 py-1.5 shadow-sm">
-      <template v-if="toolStore.mode === 'point'">单击放点 · Esc 退出</template>
+      <template v-if="toolStore.mode === 'point'">单击放点 · 右键切橡皮擦 · Esc 退出</template>
       <template v-else>
-        单击加点 · 双击/回车完成 · Esc 取消<span v-if="toolStore.measureText"> · {{ toolStore.measureText }}</span>
+        单击加点 · 双击/回车完成 · 右键切橡皮擦 · Esc 取消<span v-if="toolStore.measureText"> · {{ toolStore.measureText }}</span>
       </template>
     </div>
 
     <!-- 橡皮擦模式提示条：说明 + 一键清空当前图层（保留图层与样式，可撤销） -->
     <div v-if="toolStore.mode === 'erase'" class="erase-bar"
       @mousedown.stop @dblclick.stop @contextmenu.stop @wheel.stop>
-      <span>按住拖动擦除 · Ctrl+Z 撤销 · Esc 退出</span>
+      <span>
+        <template v-if="toolStore.eraseReturn">右键返回画笔 · </template>按住拖动擦除 · Ctrl+Z 撤销 · Esc 退出
+      </span>
       <Button variant="secondary" class="h-7 shrink-0 px-2"
         :title="layerStore.active ? '清空当前图层（可撤销）' : '没有活动图层'"
         @click="clearActiveLayer">
@@ -2243,7 +2262,7 @@ const ready = computed(() => !!sourceStore.active)
     <div v-if="toolStore.isFreehand"
       class="pointer-events-none absolute left-1/2 top-3 z-10 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 flex-col items-center gap-1.5">
       <div class="rounded-md border bg-card px-3 py-1.5 text-center shadow-sm">
-        按住拖动绘制 · 首尾相接自动闭合 · Esc 退出
+        <span>按住拖动绘制 · 首尾相接自动闭合 · 右键切橡皮擦 · Esc 退出</span>
       </div>
       <div v-if="!toolStore.penSeen" class="pen-hint">
         <Tablet class="size-3.5 shrink-0" />

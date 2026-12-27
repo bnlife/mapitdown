@@ -436,6 +436,39 @@
   color: var(--accent-foreground);
 }
 
+/* 新建空白绘制图层按钮（图层列表顶部，虚线框） */
+.layer-new-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+  background: transparent;
+  transition: color 0.12s, border-color 0.12s, background-color 0.12s;
+}
+.layer-new-btn:hover {
+  border-color: var(--muted-foreground);
+  background: var(--hover);
+  color: var(--foreground);
+}
+/* 图层名行内重命名输入框 */
+.layer-name-input {
+  min-width: 0;
+  flex: 1 1 0;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 14px;
+  outline: none;
+}
+
 /* 侧栏图层栈：每个图层默认只占一行，拖动左侧把手排序；透明度折叠在右侧百分比按钮里 */
 .layer-group {
   position: relative;

@@ -16,7 +16,12 @@ interface State {
   viewLocked: boolean
   /** 本次会话是否收到过数位板笔事件（pointerType === 'pen'）；用于「未检测到数位板」提示 */
   penSeen: boolean
+  /** 作画模式下右键单击切到橡皮擦时记住的原画笔；橡皮擦中再右键返回它（空则回浏览） */
+  eraseReturn: ToolMode | ''
 }
+
+/** 作画模式（右键可临时切橡皮擦的工具） */
+export const DRAW_TOOLS: ToolMode[] = ['freehand', 'point', 'line', 'polygon']
 
 export const useToolStore = defineStore('tool', {
   state: (): State => ({
@@ -29,6 +34,7 @@ export const useToolStore = defineStore('tool', {
     measureFinished: false,
     viewLocked: false,
     penSeen: false,
+    eraseReturn: '',
   }),
 
   getters: {
@@ -46,14 +52,30 @@ export const useToolStore = defineStore('tool', {
     isMeasure(state): boolean {
       return state.mode === 'measure-line' || state.mode === 'measure-polygon'
     },
+    /** 作画模式下右键可切橡皮擦；橡皮擦中右键可切回 */
+    canRightClickErase(state): boolean {
+      return state.mode === 'erase' || DRAW_TOOLS.includes(state.mode)
+    },
   },
 
   actions: {
     setMode(mode: ToolMode) {
       this.mode = mode
+      this.eraseReturn = ''
       this.draft = []
       this.measureText = ''
       this.measureFinished = false
+    },
+    /** 右键单击：作画模式 → 橡皮擦（记住原画笔）；橡皮擦 → 回到原画笔（没有则浏览）。 */
+    toggleEraseFromDraw() {
+      if (this.mode === 'erase') {
+        this.setMode(this.eraseReturn || 'pan')
+        return
+      }
+      if (!DRAW_TOOLS.includes(this.mode)) return
+      const back = this.mode
+      this.setMode('erase')
+      this.eraseReturn = back
     },
     setCursor(c: [number, number] | null) {
       this.cursor = c
