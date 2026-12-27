@@ -372,3 +372,10 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 - `BuiltinMenu.vue` 用 `computed` 把 `BUILTIN_DATASETS` 按 `group` 分组渲染（`DropdownMenuLabel` 为分组名，当前只有「文物古迹」）；数据项沿用 `layers.addBuiltin` 幂等添加 / 已有则 `layers.remove`，`@select` 里 `preventDefault()` 让菜单保持打开，方便连续勾选；菜单宽 `w-80`、`align="start"`。
 - 导入本地数据只留在「文件 ▾ → 导入本地数据」（`Toolbar.vue: doImport`，GeoJSON / JSON / CSV / TSV），不要在别处再复制入口。
 - 图层空态文案：`还没有图层` / `点顶栏叠加图标，或从文件菜单导入数据`。
+
+
+### 面样式填充修复与几何大类去重（阶段 38）
+
+- **预览小样不是真实渲染**：`StylePanel.vue` 组头 `.style-preview` 里的面填充用 `previewFill(fillOpacity)` 抬高（`clamp(f * 1.4 + 0.18, 0.32, 0.8)`），否则 `淡 12%` 在 60×22 小框里像空心；地图上的填充仍走 `resolveAreaStyle` 原值，不要改真实值迁就小样。
+- **几何大类只建一次**：`MapCanvas.vue: syncLayers()` 用 `uniqueFamilies(l.kinds)`，同一 `geometry-type`（Point / LineString / Polygon）只建一套 fill / case / line / circle / 标注层；以前按 `l.kinds` 逐个 kind 建层，图层同时含 `Polygon` + `MultiPolygon` 时会叠两套、浓度翻倍。
+- `StylePanel.vue: styleOf(g)` 在组内按 `g.kinds` 找第一个存在的 `l.styles[k]`，不要只读 `kinds[0]`；`watch(layers.lastAppendedKind)` 让面板开着直接画时自动展开对应分组。

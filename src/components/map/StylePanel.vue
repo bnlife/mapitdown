@@ -57,7 +57,10 @@ const groups = computed<StyleGroup[]>(() => {
 function styleOf(g: StyleGroup): LayerStyle {
   const l = layer.value
   if (!l) return defaultStyleForKind(g.kinds[0], COLOR_PALETTE[0])
-  return l.styles[g.kinds[0]] ?? defaultStyleForKind(g.kinds[0], COLOR_PALETTE[0])
+  for (const k of g.kinds) {
+    if (l.styles[k]) return l.styles[k]
+  }
+  return defaultStyleForKind(g.kinds[0], COLOR_PALETTE[0])
 }
 
 /** 样式按分组内所有几何类型一起写入（LineString / MultiLineString 共用一套控件）。 */
@@ -205,6 +208,10 @@ function previewWidth(w: number): number {
 function previewAreaWidth(w: number): number {
   return clamp(w * 0.7 + 0.5, 0, 4.5)
 }
+/** 组头小样只有 60×22：填充浓度直接按原值画时「淡 12%」几乎看不出有填充，小样里适度抬高并封顶 */
+function previewFill(f: number): number {
+  return clamp(f * 1.4 + 0.18, 0.32, 0.8)
+}
 function previewDash(dash: DashStyle, w: number): string | undefined {
   if (dash === 'solid') return undefined
   if (dash === 'dotted') return `0.1 ${Math.max(2, w * 1.8)}`
@@ -260,6 +267,10 @@ watch(groups, (gs) => {
 watch(() => layer.value?.id, () => {
   expandedGroup.value = defaultGroup()
 })
+// 样式面板展开着直接画：画完自动切到刚落下要素对应的分组（面 → 面样式、线 → 线样式）
+watch(() => layers.lastAppendedKind, (k) => {
+  if (k) focusGroup(kindGroup(k))
+})
 
 onMounted(() => {
   const prefer = layers.lastAppendedKind ? kindGroup(layers.lastAppendedKind) : toolGroup()
@@ -307,7 +318,7 @@ defineExpose({ focusGroup })
                   <rect v-if="ar(g).strokeCasing && ar(g).strokeWidth > 0" x="12" y="5" width="36" height="12" rx="2.5"
                     fill="none" :stroke="ar(g).casingColor" :stroke-width="previewAreaWidth(ar(g).strokeWidth) + 2.4" />
                   <rect x="12" y="5" width="36" height="12" rx="2.5" :fill="ar(g).fillColor"
-                    :fill-opacity="ar(g).fillOpacity"
+                    :fill-opacity="previewFill(ar(g).fillOpacity)"
                     :stroke="ar(g).strokeWidth > 0 ? ar(g).strokeColor : 'none'"
                     :stroke-opacity="ar(g).strokeOpacity" :stroke-width="previewAreaWidth(ar(g).strokeWidth)"
                     :stroke-dasharray="ar(g).strokeWidth > 0 ? previewDash(ar(g).strokeDash, previewAreaWidth(ar(g).strokeWidth)) : undefined" />

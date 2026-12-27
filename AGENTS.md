@@ -223,3 +223,14 @@ npm run tauri build  # 正式打包（release exe + NSIS 安装包）
 - **改动**：删除 `src/components/map/AddMenu.vue` 与 `App.vue` 侧栏头的 `<AddMenu>`（侧栏头只剩 `图层 / 样式` tab + 收起 ✕）及 `.overlay-add-btn / .overlay-thumb` CSS；新增 `src/components/app/BuiltinMenu.vue` 放在 `Toolbar.vue` 的 `<OverlayChips />` 右侧（分隔线 + `.overlay-chip` 样式 `Landmark` 图标按钮，Tooltip「内置专题」，菜单打开时 Tooltip `:disabled`）。菜单按 `BUILTIN_DATASETS[].group` 分组（当前「文物古迹」），每项显示名称 / 描述 / `featureCount` / 勾选，点选调用 `layers.addBuiltin` / `layers.remove` 并 `project.markDirty()`，`@select` 里 `preventDefault` 保持菜单打开可连续操作；有任一内置层时按钮高亮 `overlay-chip-active`。导入本地数据统一只走「文件 ▾ → 导入本地数据」（原「批量导入数据」，`open` 过滤器不变）；图层空态改为 `还没有图层 / 点顶栏叠加图标，或从文件菜单导入数据`。
 - **验证**：`npm run typecheck`、`npm test` 8 文件 56 passed、`npm run build`、`npx tauri build` 覆盖安装；安装版 CDP 核对顶栏按钮顺序 `… 6 个叠加层 chip [496..524] / 分隔线 / 内置专题 [539,8,28,28] / 图层 [1118,6,70,32]`；侧栏头只剩 `图层|样式|收起侧栏`（无「添加」按钮）；悬停出现 Tooltip「内置专题」，打开菜单后 Tooltip 消失；菜单显示「文物古迹 / 全国重点文物保护单位 / OSM 已收录 · 含批次与类别 / 562」；点选后图层列表新增「全国重点文物保护单位 562」、底部 `2 叠加层 · 2 数据图层 · 562 个要素`、按钮高亮、菜单勾选出现且保持打开；再点移除（`1 数据图层 · 0 个要素`、高亮消失）再点恢复；Esc 关闭菜单。测试数据从 `.tools/backup-pre-stage37` 恢复并重启正常安装版。
 - **文档**：`AGENTS.md`、`architecture.md`、`Readme.md`、`.progress.md` 与记忆日志 `2026-12-27.md` 同步。
+
+
+## 阶段 38：面样式「内部没有填充」修复 + 小样/多几何渲染修正（2026-12-27）
+
+- **起因**：用户反馈「面样式出错了。内部没有填充了」。排查：任务里保存的面样式有填充（青色、浓度约 38%），地图上画面实际正常；真正显空的是样式面板「面样式」组头右侧的 60×22 预览小样——直接按真实浓度画，`淡 12%` / `标准 25%` 在小框里几乎透明。另发现同一图层 kinds 同时含 `Polygon` 与 `MultiPolygon` 时，旧代码按 kind 各建一套填充/边线层，MapLibre 的 `geometry-type` 又把 Multi 归一到 Polygon，导致同一要素被叠画两遍、浓度翻倍。
+- **改动**：
+  - `src/lib/style.ts` 新增 `uniqueFamilies(kinds)`：同一几何大类（`geoTypeOf`）只保留第一个 kind，附带单测（`style.spec.ts` 新增 1 例）。
+  - `MapCanvas.vue` 的 `syncLayers()` 改用 `uniqueFamilies(l.kinds)` 建填充/边线/点/标注层，每类只建一次。
+  - `StylePanel.vue`：新增 `previewFill(f)`（`clamp(f * 1.4 + 0.18, 0.32, 0.8)`）只用于组头小样，让任何档位都看得出填充；`styleOf(g)` 改为在组内找第一个存在的样式键（避免 Multi* 组读不到样式回退默认）；`watch(layers.lastAppendedKind)` 在面板已展开时画完自动 `focusGroup` 切到对应分组。
+- **验证**：`npm run typecheck`、`npm test` 8 文件 57 passed、`npm run build`、`npx tauri build` 覆盖安装；CDP 复测：面板展开时画面后自动切到面样式，地图水色填充正常，组头小样显示填充。测试数据从 `.tools/backup-pre-stage38` 恢复并重启正常安装版。
+- **文档**：`AGENTS.md`、`architecture.md`、`.progress.md` 与记忆日志同步。

@@ -180,6 +180,23 @@ export function geoTypeOf(kind: GeometryKind): 'Point' | 'LineString' | 'Polygon
   return 'Point'
 }
 
+/**
+ * 同一几何大类只保留一个代表 kind：MapLibre 的 geometry-type 会把 Multi* 归一到
+ * Point / LineString / Polygon，若图层同时含 Polygon 与 MultiPolygon（导入常见），
+ * 逐个 kind 建层会让填充与边线叠加渲染两份、浓度翻倍。渲染与标注都按此表只建一次。
+ */
+export function uniqueFamilies(kinds: GeometryKind[]): { kind: GeometryKind; geo: 'Point' | 'LineString' | 'Polygon' }[] {
+  const seen = new Set<string>()
+  const out: { kind: GeometryKind; geo: 'Point' | 'LineString' | 'Polygon' }[] = []
+  for (const kind of kinds) {
+    const geo = geoTypeOf(kind)
+    if (seen.has(geo)) continue
+    seen.add(geo)
+    out.push({ kind, geo })
+  }
+  return out
+}
+
 /** 新绘制 / 新导入图层的默认样式：面默认「细边线 + 淡填充」，不会把底图盖死。 */
 export function defaultStyleForKind(kind: GeometryKind, color: string): LayerStyle {
   if (isAreaKind(kind)) {

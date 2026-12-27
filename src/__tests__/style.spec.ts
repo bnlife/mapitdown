@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   casingChoice, dashArray, defaultStyleForKind, FILL_PRESETS, geoTypeOf, LINE_WIDTH_PRESETS,
-  OPACITY_PRESETS, presetIndex, resolveAreaStyle, resolveLineStyle, resolvePointStyle,
+  OPACITY_PRESETS, presetIndex, resolveAreaStyle, resolveLineStyle, resolvePointStyle, uniqueFamilies,
 } from '@/lib/style'
 import { DEFAULT_STYLE, type LayerStyle } from '@/types'
 
@@ -45,6 +45,16 @@ describe('style resolution', () => {
     expect(geoTypeOf('Polygon')).toBe('Polygon')
     expect(geoTypeOf('MultiLineString')).toBe('LineString')
     expect(geoTypeOf('MultiPoint')).toBe('Point')
+  })
+
+  it('keeps one kind per geometry family so Polygon + MultiPolygon is not drawn twice', () => {
+    expect(uniqueFamilies(['Polygon', 'MultiPolygon'])).toEqual([{ kind: 'Polygon', geo: 'Polygon' }])
+    expect(uniqueFamilies(['Polygon', 'LineString', 'MultiLineString', 'Point'])).toEqual([
+      { kind: 'Polygon', geo: 'Polygon' },
+      { kind: 'LineString', geo: 'LineString' },
+      { kind: 'Point', geo: 'Point' },
+    ])
+    expect(uniqueFamilies([])).toEqual([])
   })
 })
 

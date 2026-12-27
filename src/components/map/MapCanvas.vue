@@ -20,7 +20,7 @@ import { formatArea, formatCoord, formatDistance } from '@/lib/utils'
 import type { GeoFeature, MapLayer, GeometryKind, LayerStyle, Viewport } from '@/types'
 import { DEFAULT_STYLE } from '@/types'
 import {
-  CASING_EXTRA, dashArray, geoTypeOf, resolveAreaStyle, resolveLineStyle, resolvePointStyle,
+  CASING_EXTRA, dashArray, resolveAreaStyle, resolveLineStyle, resolvePointStyle, uniqueFamilies,
 } from '@/lib/style'
 import {
   resolveClosure, stitchStroke, SNAP_CLOSE_DIST, type StrokeSample, type XY,
@@ -311,44 +311,46 @@ function syncLayers() {
     }
     const labelProp = pickLabelProperty(l.collection)
     const geoFilter = (geo: string) => ['==', ['geometry-type'], geo] as never
-    for (const kind of l.kinds) {
+    // 同一几何大类（Polygon / MultiPolygon 等）只建一套图层，避免填充与边线被重复叠加
+    const families = uniqueFamilies(l.kinds)
+    for (const { kind, geo } of families) {
       const s = l.styles[kind] ?? DEFAULT_STYLE
       const base = `usr-${l.id}-${kind}`
-      if (kind === 'Polygon' || kind === 'MultiPolygon') {
+      if (geo === 'Polygon') {
         const a = resolveAreaStyle(s)
         map.addLayer({
-          id: `${base}-fill`, type: 'fill', source: sid, filter: geoFilter('Polygon'),
+          id: `${base}-fill`, type: 'fill', source: sid, filter: geoFilter(geo),
           paint: { 'fill-color': a.fillColor, 'fill-opacity': a.fillOpacity } as never,
         })
         if (a.strokeWidth > 0) {
           // 外描边在彩色边线下面垫一条更宽的纯色线；两者都只用多边形要素
           if (a.strokeCasing) {
             map.addLayer({
-              id: `${base}-case`, type: 'line', source: sid, filter: geoFilter('Polygon'), layout: LINE_LAYOUT,
+              id: `${base}-case`, type: 'line', source: sid, filter: geoFilter(geo), layout: LINE_LAYOUT,
               paint: strokePaint(a.casingColor, a.strokeOpacity, a.strokeWidth + CASING_EXTRA * 2, 'solid') as never,
             })
           }
           map.addLayer({
-            id: `${base}-line`, type: 'line', source: sid, filter: geoFilter('Polygon'), layout: LINE_LAYOUT,
+            id: `${base}-line`, type: 'line', source: sid, filter: geoFilter(geo), layout: LINE_LAYOUT,
             paint: strokePaint(a.strokeColor, a.strokeOpacity, a.strokeWidth, a.strokeDash) as never,
           })
         }
-      } else if (kind === 'LineString' || kind === 'MultiLineString') {
+      } else if (geo === 'LineString') {
         const p = resolveLineStyle(s)
         if (p.casing) {
           map.addLayer({
-            id: `${base}-case`, type: 'line', source: sid, filter: geoFilter('LineString'), layout: LINE_LAYOUT,
+            id: `${base}-case`, type: 'line', source: sid, filter: geoFilter(geo), layout: LINE_LAYOUT,
             paint: strokePaint(p.casingColor, p.opacity, p.width + CASING_EXTRA * 2, 'solid') as never,
           })
         }
         map.addLayer({
-          id: `${base}-line`, type: 'line', source: sid, filter: geoFilter('LineString'), layout: LINE_LAYOUT,
+          id: `${base}-line`, type: 'line', source: sid, filter: geoFilter(geo), layout: LINE_LAYOUT,
           paint: strokePaint(p.color, p.opacity, p.width, p.dash) as never,
         })
       } else {
         const c = resolvePointStyle(s)
         map.addLayer({
-          id: `${base}-circle`, type: 'circle', source: sid, filter: geoFilter('Point'),
+          id: `${base}-circle`, type: 'circle', source: sid, filter: geoFilter(geo),
           paint: { 'circle-radius': c.radius, 'circle-color': c.color, 'circle-opacity': c.opacity } as never,
         })
       }
@@ -356,13 +358,9 @@ function syncLayers() {
     // 内置专题层的名称标注固定显示；普通导入图层仅在样式开启 showLabels 时显示。
     // 同一几何大类（点 / 线 / 面）只生成一层标注，Multi* 已由 geometry-type 归一。
     if (labelProp) {
-      const labeled = new Set<string>()
-      for (const kind of l.kinds) {
+      for (const { kind, geo } of families) {
         const s = l.styles[kind] ?? DEFAULT_STYLE
         if (!(s.showLabels || l.builtinId)) continue
-        const geo = geoTypeOf(kind)
-        if (labeled.has(geo)) continue
-        labeled.add(geo)
         map.addLayer(labelLayerSpec(`usr-${l.id}-${geo}`, sid, geo, labelProp) as never)
       }
     }
