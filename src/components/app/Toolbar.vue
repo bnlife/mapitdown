@@ -4,7 +4,7 @@ import type { Component } from 'vue'
 import {
   Ruler, AreaChart, ChevronDown, FolderOpen, Save, Upload,
   FileImage, FileJson, Database, Moon, Sun, Maximize2,
-  CircleDot, Spline, Pentagon, ListTodo, Pencil, Eraser,
+  CircleDot, Spline, Pentagon, ListTodo, Pencil, Eraser, Layers,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,8 +26,11 @@ import { log } from '@/bridge/log'
 import { toast } from 'vue-sonner'
 import type { ToolMode } from '@/types'
 
+const props = defineProps<{ sidebarOpen?: boolean }>()
+
 const emit = defineEmits<{
   (e: 'export-png'): void
+  (e: 'toggle-sidebar'): void
 }>()
 
 const tool = useToolStore()
@@ -207,6 +210,17 @@ async function doExportGeojson() {
     </div>
 
     <OverlayChips class="min-w-0" />
+
+    <Tooltip>
+      <TooltipTrigger as-child>
+        <Button variant="ghost" size="default"
+          :class="['topbar-layers-btn ml-auto shrink-0', props.sidebarOpen && 'topbar-layers-btn-active']"
+          :aria-pressed="props.sidebarOpen" @click="emit('toggle-sidebar')">
+          <Layers class="size-4" /> 图层
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{{ props.sidebarOpen ? '收起图层' : '展开图层' }}</TooltipContent>
+    </Tooltip>
 
     <SourceManagerDialog v-model:open="managerOpen" />
     <TasksDialog v-model:open="tasksOpen" />

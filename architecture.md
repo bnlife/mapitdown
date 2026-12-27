@@ -344,6 +344,13 @@ StylePanel.vue（按 layer.kinds 分 点 / 线 / 面 三组）
 
 - `App.vue` 的 `.canvas-pane` 是唯一画布容器（`position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden`），`MapCanvas` 占满；图层/样式侧栏 `.sidebar-dock` 以 `position: absolute; top: 0; right: 0; bottom: 0; width: 288px; z-index: 20` 覆盖在右侧，`background: var(--card)` 实色不透明、左侧阴影、`<Transition name="sidebar">` 180ms 滑入滑出。**不要再把 `aside` 放回 flex 行内**（那会让地图容器宽度变化 → MapLibre resize → 地图跳动）。
 - 侧栏打开（`.canvas-pane.sidebar-open`）时，MapLibre 缩放控件 `.maplibregl-ctrl-top-right` 的 `right` `0 → 288px`、`.map-controls` `10 → 298px`、`.basemap-fab` `14 → 302px`，统一 `transition: right 0.18s ease`；地图本身不参与位移。
-- 「图层」入口是 `.canvas-corner-btn-dock`（右上角、缩放按钮左侧 `right: 48px; top: 10px; height: 29px`），`v-if="!sidebarOpen"` 只在关闭时显示，关闭走侧栏头 ✕；专注模式「退出专注」仍用左上 `.canvas-corner-btn`。
+- 「图层」入口阶段 35 起在顶栏最右 `.topbar-layers-btn`（`Toolbar.vue` 的 `sidebarOpen` prop + `toggle-sidebar` emit，展开时高亮）；原画布右上 `.canvas-corner-btn-dock` 已删；专注模式「退出专注」仍用左上 `.canvas-corner-btn`。
 - 切工具的自动展开只在 `!layerStore.active` 时发生；已有活动图层保持侧栏现状，避免覆盖右侧画布。
 - **半透明策略**：编辑面板（图层/样式）保持实色；半透明 + blur 只用于轻量只读浮层（量测卡 `color-mix(card 94%, transparent)` + `backdrop-filter: blur(8px)`、坐标提示、提示条等）。
+
+
+### 图层列表交互（阶段 35）
+
+- **拖动排序**：`LayersPanel.vue` 每行左侧 `.layer-drag-handle`（`GripVertical`，`draggable="true"`）是唯一排序入口，上下箭头已删。`dragstart` 记录 `dragKey` 并把 `.layer-row` 设为拖拽影像；`.layer-group` 的 `dragover.prevent` 根据指针在 `.layer-row` 上半/下半维护 `dropTarget { key, pos }`，`.layer-drop-before/after` 伪元素画 2px 主色插入线，源行 `.layer-dragging` 降透明度；`drop` 计算插入下标（向下的 `from < insert` 先减一）后调用 `projectStore.moveStackTo(key, toIndex)` → `moveKeyTo(keys, key, toIndex)`（先删后插，原位返回原引用）。`stack.spec.ts` 覆盖。
+- **透明度折叠**：叠加层行右侧 `.layer-opacity-chip` 显示 `n%`，点击行或 chip 切换 `expandedRaster`（同时只展开一个，默认全收起），展开行下方渲染 `.layer-opacity`（透明度滑块）；矢量行点击切换 `layerStore.activeId` 并收起展开行。`.layer-group-active`（矢量活动，accent）与 `.layer-group-expanded`（叠加层展开，muted）区分两种态，滑块与行共享组背景。**默认每个图层一行**，避免滑块让人误以为图层更多。
+- **面板入口**：顶栏最右 `.topbar-layers-btn`（`Layers` 图标 + 图层，展开态 `.topbar-layers-btn-active`）；`App.vue` 传 `sidebarOpen`、收 `toggle-sidebar`。

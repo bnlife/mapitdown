@@ -272,13 +272,6 @@
   font-size: 14px;
 }
 /* 展开图层的入口：右上角、贴在缩放按钮左侧，侧栏打开时隐藏（用侧栏头部 X 收起） */
-.canvas-corner-btn-dock {
-  top: 10px;
-  right: 48px;
-  left: auto;
-  height: 29px;
-  padding: 0 9px;
-}
 
 /* 侧栏「＋ 添加」按钮 */
 .overlay-add-btn {
@@ -454,7 +447,53 @@
   color: var(--foreground);
 }
 
-/* 侧栏图层行：操作按钮悬停/选中时浮在右侧，避免常驻占位把名称截断 */
+/* 顶栏最右的图层面板开关（对应右侧贴边叠加的图层/样式侧栏） */
+.topbar-layers-btn {
+  height: 32px;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.topbar-layers-btn-active,
+.topbar-layers-btn-active:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+/* 侧栏图层栈：每个图层默认只占一行，拖动左侧把手排序；透明度折叠在右侧百分比按钮里 */
+.layer-group {
+  position: relative;
+  border-radius: 6px;
+}
+.layer-group-active {
+  background: var(--accent);
+}
+.layer-group-expanded {
+  background: var(--muted);
+}
+.layer-dragging {
+  opacity: 0.45;
+}
+.layer-drop-before::before,
+.layer-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  z-index: 4;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+  pointer-events: none;
+}
+.layer-drop-before::before {
+  top: -3px;
+}
+.layer-drop-after::after {
+  bottom: -3px;
+}
 .layer-row {
   position: relative;
   display: flex;
@@ -465,6 +504,24 @@
   border-radius: 6px;
   transition: background-color 0.12s;
 }
+.layer-drag-handle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 24px;
+  color: var(--muted-foreground);
+  opacity: 0.55;
+  cursor: grab;
+  transition: opacity 0.12s;
+}
+.layer-drag-handle:hover {
+  opacity: 1;
+}
+.layer-drag-handle:active {
+  cursor: grabbing;
+}
 .layer-row:hover {
   background: var(--hover);
 }
@@ -472,6 +529,10 @@
 .layer-row-active:hover {
   background: var(--accent);
   box-shadow: inset 2px 0 0 var(--primary);
+}
+.layer-group-active .layer-row-active,
+.layer-group-active .layer-row-active:hover {
+  background: transparent;
 }
 .layer-row-actions {
   position: absolute;
@@ -495,11 +556,27 @@
 .layer-row-active .layer-row-actions {
   background: linear-gradient(to right, transparent, var(--accent) 12px);
 }
+.layer-opacity-chip {
+  flex: none;
+  height: 22px;
+  margin-right: 2px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  transition: background-color 0.12s, color 0.12s;
+}
+.layer-opacity-chip:hover,
+.layer-opacity-chip-open {
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+}
 .layer-opacity {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 8px 8px 28px;
+  padding: 2px 8px 8px 46px;
 }
 .layer-footer {
   flex: none;

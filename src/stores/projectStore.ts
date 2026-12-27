@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { projectBridge } from '@/bridge/project'
 import { tilesBridge } from '@/bridge/tiles'
 import { log } from '@/bridge/log'
-import { moveKey, rasterKey, reconcileKeys, vectorKey } from '@/lib/stack'
+import { moveKey, moveKeyTo, rasterKey, reconcileKeys, vectorKey } from '@/lib/stack'
 import type { MapProject, OverlayLayer, StackKey, Viewport } from '@/types'
 
 const PROJECT_SCHEMA = 'maploom.project/2'
@@ -82,6 +82,15 @@ export const useProjectStore = defineStore('project', {
     /** 上移 delta=-1 / 下移 delta=1。 */
     moveStack(key: StackKey, delta: number) {
       const next = moveKey(this.stack, key, delta)
+      if (next !== this.stack) {
+        this.stack = next
+        this.dirty = true
+      }
+    },
+
+    /** 拖动排序：把 key 放到图层栈的最终索引（0 = 栈顶 / 渲染最上）。 */
+    moveStackTo(key: StackKey, toIndex: number) {
+      const next = moveKeyTo(this.stack, key, toIndex)
       if (next !== this.stack) {
         this.stack = next
         this.dirty = true

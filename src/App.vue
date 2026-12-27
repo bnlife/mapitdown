@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Toaster, toast } from 'vue-sonner'
 import { save } from '@tauri-apps/plugin-dialog'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Layers, X, Minimize2 } from 'lucide-vue-next'
+import { X, Minimize2 } from 'lucide-vue-next'
 import { projectBridge } from '@/bridge/project'
 import { log } from '@/bridge/log'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -104,7 +104,7 @@ onBeforeUnmount(() => {
     <Toaster position="bottom-center" rich-colors />
     <div class="flex h-screen w-screen overflow-hidden bg-muted text-foreground">
       <div class="flex min-w-0 flex-1 flex-col">
-        <Toolbar v-if="!tool.focusMode" @export-png="exportPng" />
+        <Toolbar v-if="!tool.focusMode" :sidebar-open="sidebarOpen" @toggle-sidebar="sidebarOpen = !sidebarOpen" @export-png="exportPng" />
 
         <div class="flex min-h-0 flex-1">
           <div :class="['canvas-pane', sidebarOpen && !tool.focusMode && 'sidebar-open']">
@@ -135,11 +135,6 @@ onBeforeUnmount(() => {
             <Button v-if="tool.focusMode" variant="secondary" size="default" class="canvas-corner-btn"
               @click="tool.toggleFocus()">
               <Minimize2 class="size-3.5" /> 退出专注
-            </Button>
-            <Button v-else-if="!sidebarOpen" variant="secondary" size="default"
-              class="canvas-corner-btn canvas-corner-btn-dock"
-              title="展开图层" @click="sidebarOpen = true">
-              <Layers class="size-3.5" /> 图层
             </Button>
             <MapControls v-if="!tool.focusMode" />
             <BasemapFab v-if="!tool.focusMode" ref="fab" @open="basemapOpen = true" />

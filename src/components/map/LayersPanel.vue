@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Eye, EyeOff, Trash2, ChevronUp, ChevronDown, Crosshair, Layers3, Shapes } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { Eye, EyeOff, Trash2, Crosshair, Layers3, Shapes, GripVertical } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Slider } from '@/components/ui/slider'
@@ -48,16 +48,42 @@ const rows = computed<StackRow[]>(() =>
   }),
 )
 
+/** 当前展开透明度调节的叠加层行（一次只展开一个，默认都收起，保持每层一行）。 */
+const expandedRaster = ref<string | null>(null)
+const dragKey = ref<string | null>(null)
+const dropTarget = ref<{ key: string; pos: 'before' | 'after' } | null>(null)
+
 function toggle(row: StackRow) {
   if (row.kind === 'raster') overlays.toggle(row.id)
   else layers.toggle(row.id)
 }
 
 function activate(row: StackRow) {
-  if (row.kind === 'vector') layers.setActive(row.id)
+  if (row.kind !== 'vector') return
+  expandedRaster.value = null
+  layers.setActive(row.id)
+}
+
+function toggleRaster(row: StackRow) {
+  if (row.kind !== 'raster') return
+  expandedRaster.value = expandedRaster.value === row.id ? null : row.id
+}
+
+function onRowClick(row: StackRow) {
+  if (row.kind === 'raster') toggleRaster(row)
+  else activate(row)
+}
+
+function isVectorActive(row: StackRow): boolean {
+  return row.kind === 'vector' && layers.activeId === row.id
+}
+
+function isRasterExpanded(row: StackRow): boolean {
+  return row.kind === 'raster' && expandedRaster.value === row.id
 }
 
 function removeRow(row: StackRow) {
+  if (expandedRaster.value === row.id) expandedRaster.value = null
   if (row.kind === 'raster') overlays.remove(row.id)
   else layers.remove(row.id)
   project.markDirty()
@@ -69,23 +95,92 @@ function onOpacity(row: StackRow, v: unknown) {
   const n = Number(arr[0] ?? 100)
   if (Number.isFinite(n)) overlays.setOpacity(row.id, n / 100)
 }
+
+function onDragStart(e: DragEvent, row: StackRow) {
+  dragKey.value = row.key
+  dropTarget.value = null
+  const dt = e.dataTransfer
+  if (!dt) return
+  dt.effectAllowed = 'move'
+  dt.setData('text/plain', row.key)
+  const rowEl = (e.currentTarget as HTMLElement | null)?.closest('.layer-row') as HTMLElement | null
+  if (rowEl) dt.setDragImage(rowEl, 18, 16)
+}
+
+function onDragEnd() {
+  dragKey.value = null
+  dropTarget.value = null
+}
+
+function dropPosOf(e: DragEvent, row: StackRow): 'before' | 'after' | null {
+  const group = e.currentTarget as HTMLElement | null
+  const rowEl = group?.querySelector('.layer-row') as HTMLElement | null
+  if (!rowEl) return null
+  const r = rowEl.getBoundingClientRect()
+  return e.clientY < r.top + r.height / 2 ? 'before' : 'after'
+}
+
+function onDragOver(e: DragEvent, row: StackRow) {
+  if (!dragKey.value || dragKey.value === row.key) return
+  const pos = dropPosOf(e, row)
+  if (!pos) return
+  const cur = dropTarget.value
+  if (!cur || cur.key !== row.key || cur.pos !== pos) {
+    dropTarget.value = { key: row.key, pos }
+  }
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+}
+
+function onDragLeave(e: DragEvent, row: StackRow) {
+  const group = e.currentTarget as HTMLElement | null
+  const to = e.relatedTarget
+  if (group && to instanceof Node && group.contains(to)) return
+  if (dropTarget.value?.key === row.key) dropTarget.value = null
+}
+
+/** 把被拖动的行插到目标行的上方 / 下方，写回统一图层栈。 */
+function onDrop(e: DragEvent, row: StackRow) {
+  const key = dragKey.value
+  const pos = dropPosOf(e, row)
+  dragKey.value = null
+  dropTarget.value = null
+  if (!key || key === row.key || !pos) return
+  const from = project.stack.indexOf(key)
+  const targetIdx = project.stack.indexOf(row.key)
+  if (from < 0 || targetIdx < 0) return
+  let insert = pos === 'after' ? targetIdx + 1 : targetIdx
+  if (from < insert) insert -= 1
+  project.moveStackTo(key, insert)
+}
 </script>
 
 <template>
   <div class="flex h-full flex-col bg-card">
     <ScrollArea class="min-h-0 flex-1">
-      <div class="flex flex-col gap-0.5 p-2">
+      <div class="flex flex-col gap-1 p-2">
         <div v-if="rows.length === 0"
           class="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
           <span class="text-muted-foreground">还没有图层</span>
           <span class="text-muted-foreground">点「添加」叠加图层或导入数据</span>
         </div>
 
-        <div v-for="row in rows" :key="row.key" class="layer-group">
-          <div :class="cn('layer-row group', row.kind === 'vector' && 'cursor-pointer',
+        <div v-for="row in rows" :key="row.key"
+          :class="['layer-group',
+            isVectorActive(row) && 'layer-group-active',
+            isRasterExpanded(row) && 'layer-group-expanded',
+            dragKey === row.key && 'layer-dragging',
+            dropTarget?.key === row.key && `layer-drop-${dropTarget.pos}`]"
+          @dragover.prevent="onDragOver($event, row)"
+          @dragleave="onDragLeave($event, row)"
+          @drop.prevent="onDrop($event, row)">
+          <div :class="cn('layer-row group cursor-pointer',
             row.visible === false && 'opacity-50',
-            row.kind === 'vector' && layers.activeId === row.id && 'layer-row-active')"
-            @click="activate(row)">
+            isVectorActive(row) && 'layer-row-active')"
+            @click="onRowClick(row)">
+            <span class="layer-drag-handle" draggable="true" title="拖动排序"
+              @click.stop @dragstart="onDragStart($event, row)" @dragend="onDragEnd">
+              <GripVertical class="size-3.5" />
+            </span>
             <Button variant="ghost" size="icon" class="size-6 shrink-0"
               :title="row.visible ? '隐藏' : '显示'" @click.stop="toggle(row)">
               <Eye v-if="row.visible" class="size-3.5" />
@@ -95,27 +190,23 @@ function onOpacity(row: StackRow, v: unknown) {
             <Shapes v-else class="size-3.5 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate"
               :title="row.attribution ? `${row.name} · ${row.attribution}` : row.name">{{ row.name }}</span>
-            <span v-if="row.kind === 'vector'"
+            <button v-if="row.kind === 'raster'" type="button"
+              :class="['layer-opacity-chip', isRasterExpanded(row) && 'layer-opacity-chip-open']"
+              :title="expandedRaster === row.id ? '收起透明度' : '调整透明度'"
+              @click.stop="toggleRaster(row)">{{ Math.round(row.opacity * 100) }}%</button>
+            <span v-else
               class="shrink-0 pr-1 tabular-nums text-muted-foreground">{{ row.featureCount }}</span>
             <div class="layer-row-actions">
               <Button v-if="row.bbox" variant="ghost" size="icon" class="size-6" title="缩放到图层"
                 @click.stop="emit('fit', row.bbox!)">
                 <Crosshair class="size-3" />
               </Button>
-              <Button variant="ghost" size="icon" class="size-6" title="上移"
-                @click.stop="project.moveStack(row.key, -1)">
-                <ChevronUp class="size-3" />
-              </Button>
-              <Button variant="ghost" size="icon" class="size-6" title="下移"
-                @click.stop="project.moveStack(row.key, 1)">
-                <ChevronDown class="size-3" />
-              </Button>
               <Button variant="ghost" size="icon" class="size-6" title="删除" @click.stop="removeRow(row)">
                 <Trash2 class="size-3" />
               </Button>
             </div>
           </div>
-          <div v-if="row.kind === 'raster'" class="layer-opacity">
+          <div v-if="row.kind === 'raster' && expandedRaster === row.id" class="layer-opacity">
             <span class="shrink-0 text-muted-foreground">透明度</span>
             <Slider class="flex-1" :model-value="[Math.round(row.opacity * 100)]" :min="0" :max="100" :step="5"
               @update:model-value="(v: unknown) => onOpacity(row, v)" />

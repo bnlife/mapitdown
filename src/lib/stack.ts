@@ -32,6 +32,18 @@ export function moveKey(keys: string[], key: string, delta: number): string[] {
   return out
 }
 
+/** 把 key 移动到数组的最终索引（先删除再插入，越界钳制）；位置未变时返回原数组引用。 */
+export function moveKeyTo(keys: string[], key: string, toIndex: number): string[] {
+  const from = keys.indexOf(key)
+  if (from < 0) return keys
+  const to = Math.max(0, Math.min(keys.length - 1, toIndex))
+  if (to === from) return keys
+  const out = keys.slice()
+  out.splice(from, 1)
+  out.splice(to, 0, key)
+  return out
+}
+
 /** 头部在上 → 按 MapLibre addLayer 的调用顺序（自下而上）应反转。 */
 export function bottomUp(keys: string[]): string[] {
   return keys.slice().reverse()
