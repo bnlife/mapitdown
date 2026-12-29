@@ -79,6 +79,8 @@ impl TilePipeline {
 
         let result = match self.download(&url).await {
             Ok(data) if !data.is_empty() => {
+                // 水系参考是单张融合栅格：写入缓存前按颜色剔除非水系像素（行政边界、国名）。
+                let data = crate::hydro::maybe_strip_non_water(&source.id, data);
                 if let Err(e) = write_cache(&path, &data) {
                     log::warn!("[tile] 写缓存失败: {}", e);
                 }

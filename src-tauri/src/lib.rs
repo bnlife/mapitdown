@@ -4,6 +4,7 @@ mod commands;
 mod config;
 mod error;
 mod geom;
+mod hydro;
 mod imports;
 mod project;
 mod state;

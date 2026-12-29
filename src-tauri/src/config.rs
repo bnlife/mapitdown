@@ -6,7 +6,7 @@ use crate::error::{AppError, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const CONFIG_SCHEMA_VERSION: u32 = 11;
+pub const CONFIG_SCHEMA_VERSION: u32 = 12;
 
 /// 中文地名标注层（lyrs=h）在 v11 前的模板：整张瓦片里同时烤进了道路线段、POI 图标和地名。
 pub const GOOGLE_LABEL_TEMPLATE_V10: &str = "https://grc.io0.co/maps/vt?lyrs=h&x={x}&y={y}&z={z}";
@@ -433,6 +433,13 @@ pub fn load_or_init(data_dir: &Path) -> Result<AppConfig> {
     if version_before < 11 {
         // v11 中文地名标注层模板加了 apistyle，旧缓存瓦片里烤着道路线段，直接清掉该源缓存目录让它重下。
         let stale = cache_root(data_dir).join(sanitize_id("google-label-zh"));
+        if stale.exists() {
+            let _ = std::fs::remove_dir_all(&stale);
+        }
+    }
+    if version_before < 12 {
+        // v12 水系参考瓦片下载后去掉行政边界与国名，旧缓存是带边界/国名的原图，清掉让它重下。
+        let stale = cache_root(data_dir).join(sanitize_id(crate::hydro::HYDRO_REF_SOURCE_ID));
         if stale.exists() {
             let _ = std::fs::remove_dir_all(&stale);
         }
@@ -944,5 +951,41 @@ mod tests {
         assert_eq!(on_disk.active_source_id, "default");
         assert_eq!(on_disk.sources.len(), builtin_sources().len());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn v12_upgrade_clears_stale_hydro_reference_cache() {
+        let dir = std::env::temp_dir().join(format!("maploom-cfg-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = AppConfig {
+            schema_version: 11,
+            ..AppConfig::default()
+        };
+        save(&dir, &cfg).unwrap();
+        let stale = cache_root(&dir).join(sanitize_id(crate::hydro::HYDRO_REF_SOURCE_ID));
+        std::fs::create_dir_all(&stale).unwrap();
+        std::fs::write(stale.join("8_1_1.png"), b"x").unwrap();
+        // 其它图源缓存不受影响
+        let keep = cache_root(&dir).join(sanitize_id("esri-boundaries"));
+        std::fs::create_dir_all(&keep).unwrap();
+        std::fs::write(keep.join("8_1_1.png"), b"y").unwrap();
+
+        let loaded = load_or_init(&dir).unwrap();
+        assert_eq!(loaded.schema_version, CONFIG_SCHEMA_VERSION);
+        assert!(!stale.exists(), "旧的水系参考缓存应清空");
+        assert!(keep.exists(), "其它图源缓存不能误删");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn hydro_reference_preset_matches_tile_filter_id() {
+        let s = builtin_sources()
+            .into_iter()
+            .find(|s| s.id == crate::hydro::HYDRO_REF_SOURCE_ID)
+            .expect("内置水系参考预设");
+        assert_eq!(s.kind, SourceKind::Overlay);
+        assert!(s
+            .template
+            .contains("Esri_Hydro_Reference_Overlay/MapServer/tile/{z}/{y}/{x}"));
     }
 }
