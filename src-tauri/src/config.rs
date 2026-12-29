@@ -6,7 +6,14 @@ use crate::error::{AppError, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-pub const CONFIG_SCHEMA_VERSION: u32 = 10;
+pub const CONFIG_SCHEMA_VERSION: u32 = 11;
+
+/// 中文地名标注层（lyrs=h）在 v11 前的模板：整张瓦片里同时烤进了道路线段、POI 图标和地名。
+pub const GOOGLE_LABEL_TEMPLATE_V10: &str = "https://grc.io0.co/maps/vt?lyrs=h&x={x}&y={y}&z={z}";
+
+/// v11 起的模板：追加 apistyle 关闭道路几何（s.t:3）与 POI（s.t:2），只留中文地名 / 路名文字 / 水系名。
+/// 路名文字和地名同属标签组（s.t:1），apistyle 只能把线条与 POI 图标去掉，无法只删路名。
+pub const GOOGLE_LABEL_TEMPLATE: &str = "https://grc.io0.co/maps/vt?lyrs=h&x={x}&y={y}&z={z}&apistyle=s.t%3A3%7Cp.v%3Aoff%2Cs.t%3A2%7Cp.v%3Aoff";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -206,14 +213,14 @@ const PRESETS: &[Preset] = &[
         max_zoom: 19,
         opacity: 1.0,
     },
-    // Google 标准纯标注层（lyrs=h）：调色板 PNG 带 tRNS，约 9 成像素全透明，
-    // 默认即返回中文地名，字号明显大于 Esri 的英文注记；与上面的边界层并存互补。
-    // 同源代理已在 google-sat / google-sat-label / google-street 使用，实测 z3–z19 可达。
+    // Google 标注层（lyrs=h）：调色板 PNG 带 tRNS，透明底、默认中文地名，字号明显大于 Esri 的英文注记。
+    // 原始 h 瓦片同时画了道路线段 + POI 图标 + 地名；v11 起用 apistyle 关掉道路几何与 POI，只留中文地名文字，
+    // 避免和独立「道路网」叠加层重复；apistyle 是 Google 内部参数，实测 grc.io0.co 镜像 z8–z19 生效。
     Preset {
         id: "google-label-zh",
         name: "中文地名标注",
         short_name: "中文标注",
-        template: "https://grc.io0.co/maps/vt?lyrs=h&x={x}&y={y}&z={z}",
+        template: GOOGLE_LABEL_TEMPLATE,
         attribution: "Google",
         category: "参考",
         kind: SourceKind::Overlay,
@@ -423,6 +430,13 @@ pub fn load_or_init(data_dir: &Path) -> Result<AppConfig> {
     let active_before = cfg.active_source_id.clone();
     let count_before = cfg.sources.len();
     let migrated = migrate(&mut cfg);
+    if version_before < 11 {
+        // v11 中文地名标注层模板加了 apistyle，旧缓存瓦片里烤着道路线段，直接清掉该源缓存目录让它重下。
+        let stale = cache_root(data_dir).join(sanitize_id("google-label-zh"));
+        if stale.exists() {
+            let _ = std::fs::remove_dir_all(&stale);
+        }
+    }
     // normalize 会把失效的底图引用（例如指向已淘汰预设）回退到可用底图，
     // 连同迁移结果一起落盘，避免 config.json 长期留着无效 id。
     let cfg = normalize(cfg);
@@ -458,6 +472,15 @@ fn migrate(cfg: &mut AppConfig) -> bool {
     if cfg.schema_version < 10 {
         cfg.sources
             .retain(|s| !(s.builtin && RETIRED_PRESETS_V10.contains(&s.id.as_str())));
+    }
+    // v11：内置中文地名标注层从「带道路+POI」的原始 h 模板升级为 apistyle 纯地名模板
+    //（仅当仍是旧内置模板时才改，用户手动改过模板的不动）。
+    if cfg.schema_version < 11 {
+        for s in cfg.sources.iter_mut() {
+            if s.builtin && s.id == "google-label-zh" && s.template == GOOGLE_LABEL_TEMPLATE_V10 {
+                s.template = GOOGLE_LABEL_TEMPLATE.into();
+            }
+        }
     }
     for preset in builtin_sources() {
         if let Some(existing) = cfg.sources.iter_mut().find(|s| s.id == preset.id) {
@@ -575,6 +598,78 @@ mod tests {
             assert!(s.template.contains("{z}"), "{} 缺 {{z}}", s.id);
             assert!(s.template.contains("{x}") && s.template.contains("{y}"));
         }
+    }
+
+    #[test]
+    fn chinese_label_preset_is_styled_without_roads_or_poi() {
+        let s = builtin_sources()
+            .into_iter()
+            .find(|s| s.id == "google-label-zh")
+            .unwrap();
+        assert_eq!(s.template, GOOGLE_LABEL_TEMPLATE);
+        assert!(s.template.contains("lyrs=h"));
+        assert!(s.template.contains("apistyle=s.t%3A3%7Cp.v%3Aoff%2Cs.t%3A2%7Cp.v%3Aoff"));
+        let url = crate::tile::render_template(&s.template, 13, 6833, 3338).unwrap();
+        assert!(url.contains("&x=6833&y=3338&z=13"));
+        assert!(url.ends_with("&apistyle=s.t%3A3%7Cp.v%3Aoff%2Cs.t%3A2%7Cp.v%3Aoff"));
+    }
+
+    #[test]
+    fn migrate_v11_upgrades_builtin_chinese_label_template_only() {
+        // v10 配置：内置中文标注层还是旧的带道路模板 → 升 v11 换成 apistyle 模板
+        let mut cfg = AppConfig {
+            schema_version: 10,
+            ..AppConfig::default()
+        };
+        cfg.sources
+            .iter_mut()
+            .find(|s| s.id == "google-label-zh")
+            .unwrap()
+            .template = GOOGLE_LABEL_TEMPLATE_V10.into();
+        cfg.sources.push(TileSource {
+            id: "my-label".into(),
+            name: "我的标注".into(),
+            short_name: "自定".into(),
+            template: GOOGLE_LABEL_TEMPLATE_V10.into(),
+            attribution: "".into(),
+            tile_size: 256,
+            min_zoom: 0,
+            max_zoom: 19,
+            kind: SourceKind::Overlay,
+            category: "参考".into(),
+            opacity: 1.0,
+            builtin: false,
+        });
+        assert!(migrate(&mut cfg));
+        assert_eq!(cfg.schema_version, CONFIG_SCHEMA_VERSION);
+        let label = cfg
+            .sources
+            .iter()
+            .find(|s| s.id == "google-label-zh")
+            .unwrap();
+        assert_eq!(label.template, GOOGLE_LABEL_TEMPLATE);
+        let custom = cfg.sources.iter().find(|s| s.id == "my-label").unwrap();
+        assert_eq!(custom.template, GOOGLE_LABEL_TEMPLATE_V10);
+
+        // 内置项但模板被用户改过：迁移不覆盖
+        let mut cfg2 = AppConfig {
+            schema_version: 10,
+            ..AppConfig::default()
+        };
+        cfg2.sources
+            .iter_mut()
+            .find(|s| s.id == "google-label-zh")
+            .unwrap()
+            .template = "https://example.com/{z}/{x}/{y}.png".into();
+        assert!(migrate(&mut cfg2));
+        assert_eq!(
+            cfg2.sources
+                .iter()
+                .find(|s| s.id == "google-label-zh")
+                .unwrap()
+                .template,
+            "https://example.com/{z}/{x}/{y}.png"
+        );
     }
 
     #[test]

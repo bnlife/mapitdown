@@ -108,7 +108,7 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 | 底图 basemap | 唯一、互斥 | JPEG / 不透明 PNG | 锁在栈底，切换时上层全部保留 |
 | 叠加层 overlay | 可多个 | PNG RGBA，约 90%+ 透明像素 | 进统一图层栈，可调显隐 / 透明度 / 顺序 |
 
-内置 17 个预设（配置 schema v10）：11 个底图（地形 / 影像 / 街道 / 专题，按 `category` 分组，含「全球地形」maps-for-free relief）＋ 6 个叠加层（地名与边界、中文地名标注、道路网、海洋注记、水系参考、全球铁路网 OpenRailwayMap）。只有实测可达的源进预设；不达的（OSM 官方、CARTO、Google 直连等）不纳入。叠加层预设带 `short_name` 作顶栏 chip 短标签。按用户要求精简后不再提供「素底」类底图。阶段 20 加过的 3 条 NASA GIBS 气象叠加层因叠加到底图观感不佳已整套回滚（schema v10 移除）。
+内置 17 个预设（配置 schema v11）：11 个底图（地形 / 影像 / 街道 / 专题，按 `category` 分组，含「全球地形」maps-for-free relief）＋ 6 个叠加层（地名与边界、中文地名标注、道路网、海洋注记、水系参考、全球铁路网 OpenRailwayMap）。只有实测可达的源进预设；不达的（OSM 官方、CARTO、Google 直连等）不纳入。叠加层预设带 `short_name` 作顶栏 chip 短标签。按用户要求精简后不再提供「素底」类底图。阶段 20 加过的 3 条 NASA GIBS 气象叠加层因叠加到底图观感不佳已整套回滚（schema v10 移除）。阶段 42 起「中文地名标注」模板带 `apistyle`（关道路几何 + POI），只显示中文地名文字、不再画道路线段。
 
 ### 底图 / 叠加层的入口语义
 
@@ -124,7 +124,7 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 
 **统一图层栈** `projectStore.stack`：`r:<overlayId>` 与 `v:<layerId>` 混排，数组头部 = 渲染最上。MapCanvas 按 `bottomUp(stack)` 自下而上重建 MapLibre 的 source/layer：`r:` 建 `tile://<目录源id>/...` 的 raster source，`v:` 建 geojson source + fill/line/circle 层。这样「地名注记压在省界色块上」和「压在下面」都能做。
 
-工程文件 v2（`maploom.project/2`）存 `basemap_id` + `overlays` + `stack`，组合随保存打开；后端 `project.rs` 对 v1（只有 `source_id` + `layers`）自动升级。配置 v10 通过 `schema_version` 按 id 补齐内置预设（v8 补 `openrailway-global`）、按版本移除淘汰的内置项（`RETIRED_PRESETS` 于 v6 起；`RETIRED_PRESETS_V10` 于 v10 起移除三条 GIBS 气象叠加层，只删 builtin），并把 `normalize()` 后的有效底图回写落盘；用户自定义项一律不覆盖。
+工程文件 v2（`maploom.project/2`）存 `basemap_id` + `overlays` + `stack`，组合随保存打开；后端 `project.rs` 对 v1（只有 `source_id` + `layers`）自动升级。配置 v11 通过 `schema_version` 按 id 补齐内置预设（v8 补 `openrailway-global`；v11 把仍为旧模板的内置 `google-label-zh` 换成 apistyle 模板，并在 `load_or_init` 里清掉 `cache/tiles/google-label-zh` 旧缓存）、按版本移除淘汰的内置项（`RETIRED_PRESETS` 于 v6 起；`RETIRED_PRESETS_V10` 于 v10 起移除三条 GIBS 气象叠加层，只删 builtin），并把 `normalize()` 后的有效底图回写落盘；用户自定义项与改过模板的内置项一律不覆盖。
 
 ### 气象功能（阶段 20，2026-12-25 已整套回滚）
 
@@ -144,7 +144,7 @@ MapLibre 请求 tile://{sourceId}/{z}/{x}/{y}
 一个任务就是一份自包含的工程快照，用户在「文件 → 管理任务」弹窗（`TasksDialog`）里切换继续（阶段 24 起不再放侧栏，阶段 25 起顶栏任务名按钮也移除，收进文件菜单）。
 
 ```
-config.json（schema v10，图源目录 / 视口）
+config.json（schema v11，图源目录 / 视口）
 data_dir/tasks/
 ├── index.json                  ← maploom.tasks/1：last_task_id + TaskMeta[]（id,name,时间,basemap_id,layer_count,feature_count）
 └── <task-id>.json              ← maploom.project/2 工程文件（视口、底图、叠加层、栈、数据图层与样式）
